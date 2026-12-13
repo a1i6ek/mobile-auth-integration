@@ -1,0 +1,6 @@
+{
+  "telegram": {
+    "android_redirect_uri": "https://app1724168484-login.tg.dev/tglogin",
+    "ios_redirect_uri": ""
+  }
+}
