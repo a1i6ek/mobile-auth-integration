@@ -2,30 +2,35 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:store/auth/ui/identifier.dart';
 
 void main() {
-  test('reads an address, a number, or neither', () {
-    const both = (email: true, phone: true);
-    final cases = <(String, ({bool email, bool phone}), IdentifierKind)>[
-      ('', both, IdentifierKind.none),
-      ('  ', both, IdentifierKind.none),
-      ('a@example.com', both, IdentifierKind.email),
-      ('+996 555 123-456', both, IdentifierKind.phone),
-      ('(555) 123.456', both, IdentifierKind.phone),
-      ('0555123456', both, IdentifierKind.phone),
-      ('bob', both, IdentifierKind.none),
-      ('+', both, IdentifierKind.none),
-      ('12a', both, IdentifierKind.none),
-      // One way offered: what is typed is that, and the server judges it.
-      ('bob', (email: true, phone: false), IdentifierKind.email),
-      ('555', (email: true, phone: false), IdentifierKind.email),
-      ('bob', (email: false, phone: true), IdentifierKind.phone),
-      ('a@example.com', (email: false, phone: true), IdentifierKind.phone),
-    ];
-    for (final (typed, offered, want) in cases) {
-      expect(
-        identifierKind(typed, email: offered.email, phone: offered.phone),
-        want,
-        reason: '"$typed" with $offered',
-      );
+  test('an address has something on each side of an @', () {
+    for (final (typed, want) in [
+      ('a@example.com', true),
+      ('  a@b  ', true),
+      ('bob', false),
+      ('@example.com', false),
+      ('a@', false),
+      ('', false),
+    ]) {
+      expect(looksLikeEmail(typed), want, reason: typed);
     }
+  });
+
+  test('a number is digits with the usual separators', () {
+    for (final (typed, want) in [
+      ('+996 555 123-456', true),
+      ('(555) 123.456', true),
+      ('0555123456', true),
+      ('+', false),
+      ('12a', false),
+      ('a@example.com', false),
+      ('', false),
+    ]) {
+      expect(looksLikePhone(typed), want, reason: typed);
+    }
+  });
+
+  test('a leading + carries its own country code', () {
+    expect(hasCountryCode(' +996 555'), isTrue);
+    expect(hasCountryCode('555'), isFalse);
   });
 }

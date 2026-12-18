@@ -2,13 +2,20 @@ import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../flow/ports.dart';
+
 /// What is kept on the device to stay signed in: the refresh token and the ID token. The
 /// access token never is: it lives in memory, and a restored session starts by refreshing.
 class StoredTokens {
-  const StoredTokens({required this.refreshToken, this.idToken});
+  const StoredTokens({
+    required this.refreshToken,
+    this.idToken,
+    this.signedInWith = SignedInWith.other,
+  });
 
   final String refreshToken;
   final String? idToken;
+  final SignedInWith signedInWith;
 
   @override
   String toString() => 'StoredTokens(…)'; // never a token
@@ -51,6 +58,7 @@ class SecureTokenStore implements TokenStore {
       return StoredTokens(
         refreshToken: refresh,
         idToken: json['id_token'] as String?,
+        signedInWith: SignedInWith.named(json['signed_in_with']),
       );
     } on Exception {
       // Unreadable (a restored backup, a changed key): start signed out.
@@ -65,6 +73,7 @@ class SecureTokenStore implements TokenStore {
     value: jsonEncode({
       'refresh_token': tokens.refreshToken,
       'id_token': tokens.idToken,
+      'signed_in_with': tokens.signedInWith.name,
     }),
   );
 

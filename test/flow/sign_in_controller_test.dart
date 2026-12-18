@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:store/auth/flow/ports.dart';
 import 'package:store/auth/api/auth_failure.dart';
 import 'package:store/auth/api/models.dart';
 import 'package:store/auth/flow/sign_in_state.dart';
@@ -131,6 +132,7 @@ void main() {
       await h.controller.submitPassword('ada@example.com', 'right password');
       expectSignedIn(h);
       expect(h.controller.error, isNull);
+      expect(h.sink.via, [SignedInWith.email]);
     });
 
     test('emailed code, offered before the password', () async {
@@ -157,6 +159,7 @@ void main() {
         'accept_terms': true,
       });
       expectSignedIn(h);
+      expect(h.sink.via, [SignedInWith.email]);
     });
 
     test('phone code by the channel picked, another by the other', () async {
@@ -192,6 +195,7 @@ void main() {
       );
       await h.controller.submitCode('000000');
       expectSignedIn(h);
+      expect(h.sink.via, [SignedInWith.phone], reason: 'shown as the number');
     });
 
     test('register, refused for a short password, then made', () async {
@@ -250,6 +254,7 @@ void main() {
         'passkey-handle',
       );
       expectSignedIn(h);
+      expect(h.sink.via, [SignedInWith.other]);
     });
   });
 

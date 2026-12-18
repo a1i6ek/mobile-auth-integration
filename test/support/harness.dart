@@ -106,9 +106,16 @@ class FakePasskeys implements PasskeyPlatform {
 
 class RecordingSink implements TokenSink {
   final tokens = <TokenResponse>[];
+  final via = <SignedInWith>[];
 
   @override
-  Future<void> signedIn(TokenResponse tokens) async => this.tokens.add(tokens);
+  Future<void> signedIn(
+    TokenResponse tokens, {
+    SignedInWith via = SignedInWith.other,
+  }) async {
+    this.tokens.add(tokens);
+    this.via.add(via);
+  }
 }
 
 class Harness {

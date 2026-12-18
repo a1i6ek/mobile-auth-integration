@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:store/auth/flow/ports.dart';
 import 'package:store/auth/api/auth_failure.dart';
 import 'package:store/auth/api/models.dart';
 import 'package:store/auth/session/auth_http_client.dart';
@@ -167,5 +168,29 @@ void main() {
     expect(authority.refreshes, 1);
     expect(await restored.accessToken(), 'access-2');
     restored.dispose();
+  });
+
+  test('keeps what the sign-in proved across a restart', () async {
+    final store = MemoryStore();
+    final first = AuthRepository(authority: FakeAuthority(), store: store);
+    await first.signedIn(
+      const TokenResponse(
+        accessToken: 'a',
+        expiresIn: Duration(minutes: 5),
+        refreshToken: 'r',
+      ),
+      via: SignedInWith.phone,
+    );
+    expect(store.kept!.signedInWith, SignedInWith.phone);
+
+    final restarted = AuthRepository(authority: FakeAuthority(), store: store);
+    await restarted.restore();
+    expect(restarted.session!.signedInWith, SignedInWith.phone);
+    await restarted.accessToken(force: true);
+    expect(
+      restarted.session!.signedInWith,
+      SignedInWith.phone,
+      reason: 'a refresh keeps it',
+    );
   });
 }

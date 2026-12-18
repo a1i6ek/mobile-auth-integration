@@ -113,6 +113,7 @@ class AuthRepository extends ChangeNotifier implements TokenSink {
         accessExpiresAt: DateTime.fromMillisecondsSinceEpoch(0),
         refreshToken: stored.refreshToken,
         idToken: stored.idToken,
+        signedInWith: stored.signedInWith,
       ),
     );
     await renewIfDue();
@@ -120,7 +121,10 @@ class AuthRepository extends ChangeNotifier implements TokenSink {
 
   /// Keeps the tokens a sign-in ended with.
   @override
-  Future<void> signedIn(TokenResponse tokens) async {
+  Future<void> signedIn(
+    TokenResponse tokens, {
+    SignedInWith via = SignedInWith.other,
+  }) async {
     _ended = false;
     await _keep(
       Session(
@@ -128,6 +132,7 @@ class AuthRepository extends ChangeNotifier implements TokenSink {
         accessExpiresAt: _now().add(tokens.expiresIn),
         refreshToken: tokens.refreshToken,
         idToken: tokens.idToken,
+        signedInWith: via,
       ),
     );
   }
@@ -253,7 +258,11 @@ class AuthRepository extends ChangeNotifier implements TokenSink {
     final refresh = session.refreshToken;
     if (refresh != null) {
       await _store.write(
-        StoredTokens(refreshToken: refresh, idToken: session.idToken),
+        StoredTokens(
+          refreshToken: refresh,
+          idToken: session.idToken,
+          signedInWith: session.signedInWith,
+        ),
       );
     } else {
       await _store.clear();

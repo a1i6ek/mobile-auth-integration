@@ -46,6 +46,9 @@ class SignInController extends ChangeNotifier {
   final NativeAuthApi _api;
   final OAuthApi _oauth;
   final TokenSink _sink;
+
+  /// What this sign-in proves, kept with the session.
+  SignedInWith _via = SignedInWith.other;
   final Attestor? _attestor;
   final BrowserAuth? _browser;
   final List<ProviderSdk> _sdks;
@@ -181,6 +184,7 @@ class SignInController extends ChangeNotifier {
   }
 
   Future<void> submitPassword(String email, String password) => _run(() async {
+    _via = SignedInWith.email;
     draft.email = email.trim();
     final step = await _withRequest(
       (request) => _api.password(
@@ -199,6 +203,7 @@ class SignInController extends ChangeNotifier {
     String lastName = '',
     bool acceptTerms = false,
   }) => _run(() async {
+    _via = SignedInWith.email;
     draft
       ..email = email.trim()
       ..firstName = firstName.trim()
@@ -230,6 +235,7 @@ class SignInController extends ChangeNotifier {
       });
 
   Future<void> sendEmailCode(String email) => _run(() async {
+    _via = SignedInWith.email;
     draft.email = email.trim();
     final challenge = await _withRequest(
       (request) => _api.startEmail(request: request, email: draft.email),
@@ -239,6 +245,7 @@ class SignInController extends ChangeNotifier {
 
   Future<void> sendPhoneCode(String phone, PhoneChannel channel) =>
       _run(() async {
+        _via = SignedInWith.phone;
         draft
           ..phone = phone.trim()
           ..channel = channel;
@@ -294,6 +301,7 @@ class SignInController extends ChangeNotifier {
 
   /// A passkey alone, through the platform's sheet.
   Future<void> signInWithPasskey() => _run(() async {
+    _via = SignedInWith.other;
     final passkeys = _passkeys;
     if (passkeys == null) throw const PasskeyFailed('passkey_unavailable');
     final previous = _state;
@@ -317,6 +325,7 @@ class SignInController extends ChangeNotifier {
   /// system browser. An SDK that cannot be used falls back to the browser unless it signs in
   /// only on the device (Google). An unknown kind always takes the browser.
   Future<void> signInWithProvider(ProviderOption provider) => _run(() async {
+    _via = SignedInWith.other;
     await _refreshIfExpiring();
     final current = _providerNamed(provider.slug) ?? provider;
     final sdk = current.appTokens && current.knownKind != ProviderKind.unknown
@@ -538,7 +547,7 @@ class SignInController extends ChangeNotifier {
         throw const UnexpectedAnswer('id_token_mismatch');
       }
     }
-    await _sink.signedIn(tokens);
+    await _sink.signedIn(tokens, via: _via);
     _end();
     _set(const SignedIn());
   }

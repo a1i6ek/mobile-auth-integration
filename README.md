@@ -8,9 +8,10 @@ the background, and signs out. It does nothing else, so it can be the start of a
 
 - **Sign-in, as the application's login flow allows.** The app reads the flow at every start
   (`POST /api/v1/native/start`), so a change in the panel reaches it without a release.
-  - An emailed code, which also creates an account for a new address.
-  - A password, with *Forgot password?*.
-  - A phone code by Telegram or WhatsApp, with *Send by … instead*.
+  - **The phone number first:** a code by Telegram or WhatsApp, the country picked from those
+    the server allows, which also creates an account for a new number.
+  - Email on request (*Use email instead*): an emailed code, which also creates an account for
+    a new address, or a password, with *Forgot password?*.
   - Social providers (`browser_url`): a Custom Tab on Android, `ASWebAuthenticationSession` on
     iOS. The browser comes back to `com.avtotet.store:/oauth2redirect` with the code.
   - **Telegram opens the Telegram app** (`lib/auth/social/telegram_app.dart`), as Telegram's Login
@@ -48,7 +49,8 @@ the background, and signs out. It does nothing else, so it can be the start of a
     or the refresh token expired.
 - **Sign-out:** revokes the refresh token (`POST /oauth2/revoke`), which ends the session on the
   server, then forgets the tokens, even offline.
-- **The account screen:** the profile from the server's `/oauth2/userinfo` (the ID token's until it answers), and the session (expiry, renewals,
+- **The account screen:** the phone number or the address the person signed in with, first; the
+  profile from the server's `/oauth2/userinfo` (the ID token's until it answers); and the session (expiry, renewals,
   scopes). The access, refresh and ID tokens are hidden until tapped, and copyable.
 
 ## Run

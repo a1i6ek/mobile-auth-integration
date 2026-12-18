@@ -45,8 +45,10 @@ class AuthText {
       _(_K.continueWith).replaceAll('{name}', name);
   String get passkey => _(_K.passkey);
   String get country => _(_K.country);
-  String get emailOrPhone => _(_K.emailOrPhone);
-  String get identifierInvalid => _(_K.identifierInvalid);
+  String get useEmailInstead => _(_K.useEmailInstead);
+  String get usePhoneInstead => _(_K.usePhoneInstead);
+  String get emailInvalid => _(_K.emailInvalid);
+  String get phoneInvalid => _(_K.phoneInvalid);
   String signInTo(String app) => _(_K.signInTo).replaceAll('{app}', app);
   String get searchCountry => _(_K.searchCountry);
   String codeSentTo(String to) => _(_K.codeSentTo).replaceAll('{to}', to);
@@ -143,8 +145,9 @@ class AuthText {
 }
 
 enum _K {
-  emailOrPhone,
-  identifierInvalid,
+  useEmailInstead,
+  usePhoneInstead,
+  emailInvalid,
   signInTo,
   searchCountry,
   providerAppFailed,
@@ -242,8 +245,9 @@ enum _K {
 
 const _en = {
   _K.signIn: 'Sign in',
-  _K.emailOrPhone: 'Email or phone number',
-  _K.identifierInvalid: 'Enter an email address or a phone number',
+  _K.useEmailInstead: 'Use email instead',
+  _K.usePhoneInstead: 'Use a phone number instead',
+  _K.emailInvalid: 'Enter an email address',
   _K.signInTo: 'to continue to {app}',
   _K.searchCountry: 'Search',
   _K.continueLabel: 'Continue',
@@ -345,8 +349,9 @@ const _en = {
 
 const _ru = {
   _K.signIn: 'Вход',
-  _K.emailOrPhone: 'Почта или номер телефона',
-  _K.identifierInvalid: 'Введите адрес почты или номер телефона',
+  _K.useEmailInstead: 'Войти по почте',
+  _K.usePhoneInstead: 'Войти по номеру телефона',
+  _K.emailInvalid: 'Введите адрес почты',
   _K.signInTo: 'чтобы перейти в {app}',
   _K.searchCountry: 'Поиск',
   _K.continueLabel: 'Продолжить',
@@ -447,8 +452,9 @@ const _ru = {
 
 const _ky = {
   _K.signIn: 'Кирүү',
-  _K.emailOrPhone: 'Почта же телефон номери',
-  _K.identifierInvalid: 'Почтанын дарегин же телефон номерин жазыңыз',
+  _K.useEmailInstead: 'Почта менен кирүү',
+  _K.usePhoneInstead: 'Телефон номери менен кирүү',
+  _K.emailInvalid: 'Почтанын дарегин жазыңыз',
   _K.signInTo: '{app} колдонмосуна өтүү үчүн',
   _K.searchCountry: 'Издөө',
   _K.continueLabel: 'Улантуу',

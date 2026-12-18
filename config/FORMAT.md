@@ -23,7 +23,7 @@ machine.
   "issuer": "https://id.example.com",
   "client_id": "0b588543bd425ce62930f3b3005e4c38",
   "redirect_uri": "com.example.shop:/oauth2redirect",
-  "scopes": ["openid", "profile", "email", "phone", "offline_access"],
+  "scopes": ["openid", "profile", "phone", "email", "offline_access"],
   "android": { "play_cloud_project_number": "" },
   "providers": {
     "google": {
