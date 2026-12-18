@@ -36,6 +36,15 @@ void main() {
       expect(menu.canRegister, isTrue);
     });
 
+    test('names the API the token is for, when the app has one', () async {
+      expect(
+        (await started(Harness())).server.starts.single.containsKey('resource'),
+        isFalse,
+      );
+      final h = await started(Harness(resource: 'https://api.example.com'));
+      expect(h.server.starts.single['resource'], 'https://api.example.com');
+    });
+
     test('never reuses a start: each sign-in reads the flow again', () async {
       final h = await started(Harness());
       h.server.login = {
@@ -385,7 +394,14 @@ void main() {
     });
 
     test('a provider\'s refusal in the browser ends the sign-in', () async {
-      final h = Harness();
+      late Harness h;
+      h = Harness(
+        browser: FakeBrowser(
+          (_) => Uri.parse(
+            '$redirectUri?error=access_denied&state=${h.server.state}',
+          ),
+        ),
+      );
       h.server.providers = [
         {...google, 'app_tokens': false},
       ];
@@ -397,6 +413,34 @@ void main() {
         h.controller.state,
         isA<SignInRefused>().having((r) => r.error, 'error', 'access_denied'),
       );
+    });
+
+    test('a refusal this sign-in did not ask for is not its answer', () async {
+      // No state, or another's: something else fired the app's redirect.
+      for (final query in [
+        'error=access_denied',
+        'error=access_denied&state=x',
+      ]) {
+        final h = Harness(
+          browser: FakeBrowser((_) => Uri.parse('$redirectUri?$query')),
+        );
+        h.server.providers = [
+          {...google, 'app_tokens': false},
+        ];
+        await started(h);
+        await h.controller.signInWithProvider(
+          (h.controller.state as ChooseMethod).menu.providers.single,
+        );
+        expect(
+          h.controller.state,
+          isA<SignInFailed>().having(
+            (f) => (f.failure as UnexpectedAnswer).code,
+            'code',
+            'state_mismatch',
+          ),
+          reason: query,
+        );
+      }
     });
   });
 

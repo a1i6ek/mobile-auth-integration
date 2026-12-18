@@ -94,7 +94,11 @@ void main() {
       seen.add(token);
       return http.Response('', token == 'Bearer access-1' ? 401 : 200);
     });
-    final client = AuthHttpClient(auth, api);
+    final client = AuthHttpClient(
+      auth,
+      origins: {'https://api.example.com'},
+      inner: api,
+    );
     authority.gate = Completer();
 
     final requests = [
@@ -108,6 +112,30 @@ void main() {
     expect(authority.refreshes, 1);
     expect(responses.map((r) => r.statusCode), everyElement(200));
     expect(seen.where((t) => t == 'Bearer access-2'), hasLength(5));
+  });
+
+  test('the token is never sent to another host', () async {
+    var sent = 0;
+    final client = AuthHttpClient(
+      auth,
+      origins: {'https://api.example.com'},
+      inner: MockClient((_) async {
+        sent++;
+        return http.Response('', 200);
+      }),
+    );
+    for (final elsewhere in [
+      'https://evil.example/orders',
+      'http://api.example.com/orders',
+      'https://api.example.com.evil.example/orders',
+    ]) {
+      await expectLater(
+        client.get(Uri.parse(elsewhere)),
+        throwsArgumentError,
+        reason: elsewhere,
+      );
+    }
+    expect(sent, 0);
   });
 
   test(

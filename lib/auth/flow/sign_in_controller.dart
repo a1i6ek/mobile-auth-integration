@@ -34,6 +34,7 @@ class SignInController extends ChangeNotifier {
     required this.clientId,
     required this.redirectUri,
     required this.scope,
+    this.resource = '',
     required this._sink,
     this._attestor,
     this._browser,
@@ -59,6 +60,9 @@ class SignInController extends ChangeNotifier {
   final String clientId;
   final String redirectUri;
   final String scope;
+
+  /// The API the access token is for (RFC 8707), its audience; empty: the identity server only.
+  final String resource;
 
   /// A handle this close to its end is replaced before use rather than sent.
   static const expiryMargin = Duration(seconds: 30);
@@ -126,6 +130,7 @@ class SignInController extends ChangeNotifier {
           state: secrets.state,
           nonce: secrets.nonce,
           codeChallenge: secrets.challenge,
+          resource: resource,
           attestation: proof,
         ),
       );
@@ -369,6 +374,12 @@ class SignInController extends ChangeNotifier {
       throw const UnexpectedAnswer('browser_redirect');
     }
     final query = callback.queryParameters;
+    // An error comes back with the state too (RFC 6749 §4.1.2.1): one this sign-in did not send
+    // is not its answer.
+    final secrets = _secrets;
+    if (secrets == null || secrets.cleared || query['state'] != secrets.state) {
+      throw const UnexpectedAnswer('state_mismatch');
+    }
     if (query['error'] case final String error) {
       return handleStep(
         Refused(error: error, description: query['error_description'] ?? ''),

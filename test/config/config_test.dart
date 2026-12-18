@@ -117,6 +117,40 @@ void main() {
     }
   });
 
+  test(
+    'the API: its resource names the token, and its URL is held to https',
+    () {
+      final config = AuthConfig.fromJson(
+        shipped()
+          ..['api'] = {
+            'resource': 'https://api.example.com',
+            'url': 'https://api.example.com/v1',
+          },
+      )..check(release: true);
+      expect(config.apiResource, 'https://api.example.com');
+      expect(config.tokenOrigins, {
+        'https://id.avtotet.com',
+        'https://api.example.com',
+      });
+      expect(AuthConfig.fromJson(shipped()).tokenOrigins, {
+        'https://id.avtotet.com',
+      });
+
+      for (final api in [
+        {'resource': 'x', 'url': 'http://api.example.com'},
+        {'url': 'https://api.example.com'},
+      ]) {
+        expect(
+          () =>
+              AuthConfig.fromJson(shipped()..['api'] = api)
+                  .check(release: true),
+          refused,
+          reason: '$api',
+        );
+      }
+    },
+  );
+
   test('a provider the app has no settings for has none', () {
     expect(
       AuthConfig.fromJson(shipped()..['providers'] = <String, Object?>{})

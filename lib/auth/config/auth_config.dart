@@ -15,6 +15,8 @@ class AuthConfig {
     required this.redirectUri,
     required this.scopes,
     this.playCloudProjectNumber = '',
+    this.apiResource = '',
+    this.apiUrl = '',
     this.providers = const {},
   });
 
@@ -56,6 +58,7 @@ class AuthConfig {
       throw const AuthConfigError('scopes is required');
     }
     final android = _map(root['android'] ?? const {}, 'android');
+    final api = _map(root['api'] ?? const {}, 'api');
     final providers = _map(root['providers'] ?? const {}, 'providers');
     return AuthConfig(
       issuer: _string(root['issuer'], 'issuer'),
@@ -64,6 +67,8 @@ class AuthConfig {
       scopes: scopes,
       playCloudProjectNumber:
           android['play_cloud_project_number'] as String? ?? '',
+      apiResource: api['resource'] as String? ?? '',
+      apiUrl: api['url'] as String? ?? '',
       providers: {
         for (final MapEntry(:key, :value) in providers.entries)
           key: ProviderConfig.fromJson(key, _map(value, 'providers.$key')),
@@ -85,6 +90,11 @@ class AuthConfig {
   /// Play Integrity's Google Cloud project, for a build Play did not install; may be empty.
   final String playCloudProjectNumber;
 
+  /// The app's own API (the store API): its identifier at the identity server, which becomes
+  /// the access token's audience, and where it is called. Empty: tokens for the server alone.
+  final String apiResource;
+  final String apiUrl;
+
   /// Each provider's SDK settings, by the provider's slug on the server.
   final Map<String, ProviderConfig> providers;
 
@@ -95,21 +105,19 @@ class AuthConfig {
   /// What the app has for a provider the server offers, by its slug.
   ProviderConfig? provider(String slug) => providers[slug];
 
+  /// The origins the access token may be sent to: the identity server and the app's API.
+  Set<String> get tokenOrigins => {
+    issuerUri.origin,
+    if (apiUrl.isNotEmpty) Uri.parse(apiUrl).origin,
+  };
+
   /// https, except plain http to this machine in a debug build.
   void check({required bool release}) {
-    final uri = Uri.tryParse(issuer);
-    if (uri == null ||
-        !uri.hasScheme ||
-        uri.host.isEmpty ||
-        uri.hasQuery ||
-        uri.hasFragment) {
-      throw AuthConfigError('issuer is not a URL: "$issuer"');
-    }
-    final loopback = const {'localhost', '127.0.0.1', '::1'}.contains(uri.host);
-    if (uri.scheme != 'https' &&
-        (release || !loopback || uri.scheme != 'http')) {
-      throw AuthConfigError(
-        'issuer must use https${release ? ' in a release build' : ''}: $issuer',
+    _checkUrl('issuer', issuer, release: release);
+    if (apiUrl.isNotEmpty) _checkUrl('api.url', apiUrl, release: release);
+    if (apiUrl.isNotEmpty && apiResource.isEmpty) {
+      throw const AuthConfigError(
+        'api.resource is required with api.url: the token must name the API',
       );
     }
     final redirect = Uri.tryParse(redirectUri);
@@ -127,8 +135,28 @@ class AuthConfig {
     }
   }
 
+  static void _checkUrl(String what, String value, {required bool release}) {
+    final uri = Uri.tryParse(value);
+    if (uri == null ||
+        !uri.hasScheme ||
+        uri.host.isEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment) {
+      throw AuthConfigError('$what is not a URL: "$value"');
+    }
+    final loopback = const {'localhost', '127.0.0.1', '::1'}.contains(uri.host);
+    if (uri.scheme != 'https' &&
+        (release || !loopback || uri.scheme != 'http')) {
+      throw AuthConfigError(
+        '$what must use https${release ? ' in a release build' : ''}: $value',
+      );
+    }
+  }
+
   static Map<String, Object?> _map(Object? value, String what) {
-    if (value is Map<String, Object?>) return value;
+    if (value is Map && value.keys.every((key) => key is String)) {
+      return Map<String, Object?>.from(value);
+    }
     throw AuthConfigError('$what is not an object');
   }
 

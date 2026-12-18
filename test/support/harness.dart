@@ -124,6 +124,7 @@ class Harness {
     DateTime Function()? clock,
     this._sdks = const [],
     FakeBrowser? browser,
+    this.resource = '',
   }) : server = server ?? FakeIdServer(clock: clock),
        browser =
            browser ??
@@ -132,6 +133,7 @@ class Harness {
 
   final FakeIdServer server;
   final FakeBrowser browser;
+  final String resource;
   final attestor = FakeAttestor();
   final passkeys = FakePasskeys();
   final sink = RecordingSink();
@@ -149,6 +151,7 @@ class Harness {
     clientId: clientId,
     redirectUri: redirectUri,
     scope: 'openid profile email offline_access',
+    resource: resource,
     sink: sink,
     attestor: attestor,
     browser: browser,
