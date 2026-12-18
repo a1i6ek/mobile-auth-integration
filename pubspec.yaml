@@ -40,8 +40,10 @@ dependencies:
   url_launcher: ^6.3.3
   crypto: ^3.0.8
   flutter_web_auth_2: ^6.1.0
-
-
+  google_sign_in: ^7.2.0
+  sign_in_with_apple: ^8.2.0
+  passkeys: ^2.24.2
+  google_sign_in_platform_interface: ^3.1.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -60,11 +62,10 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  # The admin panel's exported config (config/FORMAT.md); the Android build reads it too.
+  # The app's own sign-in settings (config/FORMAT.md); the Android and iOS builds read them too.
   assets:
     - config/auth.json
     - config/auth.dev.json
-    - config/provider_apps.json
 
   # To add assets to your application, add an assets section, like this:
   # assets:

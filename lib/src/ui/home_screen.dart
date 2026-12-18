@@ -4,7 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
-import '../auth/auth_service.dart';
+import '../../auth/api/json.dart';
+import '../../auth/session/auth_repository.dart';
 
 /// Who is signed in, and how the session stands: the tokens, how they renew, signing out.
 class HomeScreen extends StatefulWidget {
@@ -17,6 +18,11 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   late final Timer _tick;
 
+  /// The profile from the server's userinfo; until it answers, the ID token's.
+  JsonObject? _profile;
+  bool _profileFailed = false;
+  bool _loaded = false;
+
   @override
   void initState() {
     super.initState();
@@ -25,33 +31,66 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_loaded) {
+      _loaded = true;
+      unawaited(_loadProfile());
+    }
+  }
+
+  @override
   void dispose() {
     _tick.cancel();
     super.dispose();
   }
 
-  Future<void> _renew(AuthService auth) async {
+  Future<void> _loadProfile() async {
+    final scope = AuthScope.of(context);
+    final subject = scope.auth.session?.subject ?? '';
+    try {
+      final profile = await scope.module.userInfo.fetch(subject: subject);
+      if (mounted) {
+        setState(() {
+          _profile = profile;
+          _profileFailed = false;
+        });
+      }
+    } on SignInRequired {
+      // The server ended the session: the gate shows the sign-in.
+    } on Object {
+      if (mounted) setState(() => _profileFailed = true);
+    }
+  }
+
+  Future<void> _renew(AuthRepository auth) async {
     final messenger = ScaffoldMessenger.of(context);
     try {
       await auth.accessToken(force: true);
+      await _loadProfile();
       messenger.showSnackBar(const SnackBar(content: Text('Session renewed')));
     } on SignInRequired {
       // Signed out (or the token cannot renew): the gate shows the sign-in.
     } on Object {
       messenger.showSnackBar(
-        const SnackBar(content: Text('Could not reach the server. Will retry.')),
+        const SnackBar(
+          content: Text('Could not reach the server. Will retry.'),
+        ),
       );
     }
   }
 
-  Future<void> _signOut(AuthService auth) async {
+  Future<void> _signOut(AuthRepository auth) async {
     final yes = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Sign out?'),
         content: const Text('This also ends the session on the server.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Sign out'),
@@ -68,7 +107,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final session = auth.session;
     if (session == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
-    final claims = session.idClaims;
+    final claims = {...session.idClaims, ...?_profile};
     final left = session.accessExpiresAt.difference(DateTime.now());
 
     return Scaffold(
@@ -92,23 +131,51 @@ class _HomeScreenState extends State<HomeScreen> {
                 content: const Text(
                   'Your sign-in expired and cannot renew by itself (no refresh token).',
                 ),
-                actions: [TextButton(onPressed: auth.signOut, child: const Text('Sign in again'))],
+                actions: [
+                  TextButton(
+                    onPressed: auth.signOut,
+                    child: const Text('Sign in again'),
+                  ),
+                ],
               ),
             ListTile(
               leading: CircleAvatar(child: Text(_initial(session.displayName))),
-              title: Text(session.displayName, style: theme.textTheme.titleLarge),
+              title: Text(
+                session.displayName,
+                style: theme.textTheme.titleLarge,
+              ),
               subtitle: Text(session.contact ?? ''),
             ),
             const Divider(),
             _section('Profile'),
+            _row(
+              'Source',
+              _profile != null
+                  ? 'the identity server (userinfo)'
+                  : _profileFailed
+                  ? 'the ID token (the server could not be reached)'
+                  : 'the ID token, until the server answers',
+            ),
             _row('Email', _verified(claims['email'], claims['email_verified'])),
-            _row('Phone', _verified(claims['phone_number'], claims['phone_number_verified'])),
+            _row(
+              'Phone',
+              _verified(
+                claims['phone_number'],
+                claims['phone_number_verified'],
+              ),
+            ),
             _row('Username', '${claims['preferred_username'] ?? '—'}'),
-            _row('Roles', session.roles.isEmpty ? '—' : session.roles.join(', ')),
+            _row(
+              'Roles',
+              session.roles.isEmpty ? '—' : session.roles.join(', '),
+            ),
             _row('User ID', session.subject),
             const Divider(),
             _section('Session'),
-            _row('Access token', left.isNegative ? 'expired' : 'valid for ${_duration(left)}'),
+            _row(
+              'Access token',
+              left.isNegative ? 'expired' : 'valid for ${_duration(left)}',
+            ),
             _row(
               'Renews',
               auth.canRenew
@@ -152,21 +219,26 @@ class _HomeScreenState extends State<HomeScreen> {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(width: 110, child: Text(label, style: Theme.of(context).textTheme.bodySmall)),
+        SizedBox(
+          width: 110,
+          child: Text(label, style: Theme.of(context).textTheme.bodySmall),
+        ),
         Expanded(child: SelectableText(value)),
       ],
     ),
   );
 
-  static String _initial(String name) => name.isEmpty ? '?' : name.characters.first.toUpperCase();
+  static String _initial(String name) =>
+      name.isEmpty ? '?' : name.characters.first.toUpperCase();
 
   static String _verified(Object? value, Object? verified) {
     if (value is! String || value.isEmpty) return '—';
     return verified == true ? '$value  (verified)' : value;
   }
 
-  static String _duration(Duration d) =>
-      d.inMinutes >= 1 ? '${d.inMinutes} min ${d.inSeconds % 60} s' : '${d.inSeconds} s';
+  static String _duration(Duration d) => d.inMinutes >= 1
+      ? '${d.inMinutes} min ${d.inSeconds % 60} s'
+      : '${d.inSeconds} s';
 }
 
 /// A token, hidden until asked for, and copied only on purpose: a refresh token lets whoever
@@ -195,7 +267,12 @@ class _TokenTileState extends State<_TokenTile> {
         children: [
           Row(
             children: [
-              Expanded(child: Text(widget.label, style: Theme.of(context).textTheme.labelLarge)),
+              Expanded(
+                child: Text(
+                  widget.label,
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+              ),
               if (token != null) ...[
                 IconButton(
                   tooltip: _shown ? 'Hide' : 'Show',
@@ -208,8 +285,9 @@ class _TokenTileState extends State<_TokenTile> {
                   onPressed: () async {
                     await Clipboard.setData(ClipboardData(text: token));
                     if (context.mounted) {
-                      ScaffoldMessenger.of(context)
-                          .showSnackBar(SnackBar(content: Text('${widget.label} copied')));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('${widget.label} copied')),
+                      );
                     }
                   },
                 ),

@@ -1,34 +1,23 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'auth/auth_service.dart';
-import 'auth/native_api.dart';
-import 'auth/telegram_app.dart';
+import '../auth/api/auth_failure.dart';
+import '../auth/auth_module.dart';
+import '../auth/session/auth_repository.dart';
+import '../auth/ui/auth_text.dart';
+import '../auth/ui/sign_in_screen.dart';
 import 'ui/home_screen.dart';
-import 'ui/sign_in_screen.dart';
 
-/// The services the screens use.
-class AuthScope extends InheritedNotifier<AuthService> {
-  const AuthScope({
-    super.key,
-    required AuthService auth,
-    required this.api,
-    this.telegram,
-    required super.child,
-  }) : super(notifier: auth);
+/// The auth module for the screens; rebuilds them when the session changes.
+class AuthScope extends InheritedNotifier<AuthRepository> {
+  AuthScope({super.key, required this.module, required super.child})
+    : super(notifier: module.repository);
 
-  final NativeApi api;
+  final AuthModule module;
 
-  /// Telegram in the Telegram app, when configured.
-  final TelegramAppSignIn? telegram;
-
-  AuthService get auth => notifier!;
+  AuthRepository get auth => notifier!;
 
   static AuthScope of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<AuthScope>()!;
-
-  /// For actions (and initState): the services, without rebuilding when they change.
-  static AuthScope read(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<AuthScope>()!;
 }
 
 class AvtotetApp extends StatelessWidget {
@@ -37,26 +26,34 @@ class AvtotetApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     ThemeData theme(Brightness brightness) => ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2962FF), brightness: brightness),
-      inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder()),
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: const Color(0xFF2962FF),
+        brightness: brightness,
+      ),
+      inputDecorationTheme: const InputDecorationTheme(
+        border: OutlineInputBorder(),
+      ),
     );
     return MaterialApp(
       title: 'Avtotet',
       debugShowCheckedModeBanner: false,
       theme: theme(Brightness.light),
       darkTheme: theme(Brightness.dark),
+      supportedLocales: AuthText.supported,
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       home: const _AuthGate(),
     );
   }
 }
 
-/// Signed in or not decides the whole app: the sign-in screens, or the account.
+/// Signed in or not decides the whole app.
 class _AuthGate extends StatelessWidget {
   const _AuthGate();
 
   @override
   Widget build(BuildContext context) {
-    final auth = AuthScope.of(context).auth;
+    final scope = AuthScope.of(context);
+    final auth = scope.auth;
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 250),
       child: switch (auth.status) {
@@ -66,7 +63,10 @@ class _AuthGate extends StatelessWidget {
         ),
         AuthStatus.signedOut => SignInScreen(
           key: const ValueKey('signedOut'),
-          notice: auth.message,
+          createController: scope.module.newSignIn,
+          notice: auth.sessionEnded
+              ? AuthText.of(context).failure(const InvalidGrant())
+              : null,
         ),
         AuthStatus.signedIn => const HomeScreen(key: ValueKey('signedIn')),
       },

@@ -6,5 +6,18 @@
 	     the identity server accepts development builds. -->
 	<key>com.apple.developer.devicecheck.appattest-environment</key>
 	<string>production</string>
+	<!-- Sign in with Apple: the App ID needs the capability (Certificates, Identifiers & Profiles). -->
+	<key>com.apple.developer.applesignin</key>
+	<array>
+		<string>Default</string>
+	</array>
+	<!-- Passkeys for the identity server's domain, which publishes this app's builds in its
+	     apple-app-site-association. AUTH_ISSUER_HOST comes from Auth.xcconfig. -->
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>webcredentials:$(AUTH_ISSUER_HOST)</string>
+		<!-- A provider's app (Telegram) sends the sign-in back to the build's App Link. -->
+		<string>applinks:$(PROVIDER_APP_LINK_HOST)</string>
+	</array>
 </dict>
 </plist>

@@ -8,7 +8,7 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// The admin panel's exported config (../config/FORMAT.md), the same file the Dart side loads:
+// The app's own sign-in settings (../config/FORMAT.md), the same file the Dart side loads:
 // AUTH_CONFIG from --dart-define, else config/auth.json.
 val authConfigPath: String = (project.findProperty("dart-defines") as String?)
     ?.split(",")
@@ -20,27 +20,14 @@ val authConfigFile = rootProject.file("../$authConfigPath")
 
 @Suppress("UNCHECKED_CAST")
 val authConfig = groovy.json.JsonSlurper().parse(authConfigFile) as Map<String, Any?>
-require(authConfig["format"] == "id-mobile-config" && authConfig["version"] == 1) {
-    "$authConfigFile is not an id-mobile-config version 1 file"
-}
-val authApplication = authConfig["application"] as Map<String, Any?>
-val authAndroid = authConfig["android"] as Map<String, Any?>? ?: emptyMap()
-val authPackage = (authAndroid["package"] as String?).orEmpty()
-    .ifEmpty { error("$authConfigFile: android.package is required") }
-val authRedirectScheme = URI(authApplication["redirect_uri"] as String).scheme
-// Each offered provider's app link (Telegram's from @BotFather): only this app receives it. The
-// export leaves it empty, as the server keeps none; config/provider_apps.json is the app's own.
+val authRedirectScheme = URI(
+    (authConfig["redirect_uri"] as String?) ?: error("$authConfigFile: redirect_uri is required"),
+).scheme
+// Each provider's App Link for Android (Telegram's, from @BotFather): only this app receives it.
 @Suppress("UNCHECKED_CAST")
-val providerApps = rootProject.file("../config/provider_apps.json")
-    .takeIf { it.exists() }
-    ?.let { groovy.json.JsonSlurper().parse(it) as Map<String, Map<String, Any?>> }
-    ?: emptyMap()
-val providerAppLinks = (authConfig["social"] as List<Map<String, Any?>>? ?: emptyList())
-    .mapNotNull { provider ->
-        (provider["android_redirect_uri"] as String?)?.takeIf(String::isNotEmpty)
-            ?: (providerApps[provider["slug"]]?.get("android_redirect_uri") as String?)
-                ?.takeIf(String::isNotEmpty)
-    }
+val providerAppLinks = (authConfig["providers"] as Map<String, Map<String, Any?>>? ?: emptyMap())
+    .values
+    .mapNotNull { (it["android_app_link"] as String?)?.takeIf(String::isNotEmpty) }
     .map { URI(it) }
     .onEach { require(it.scheme == "https") { "$authConfigFile: App Links are https: $it" } }
 // The manifest needs a value; a host that is never served when no provider has one.
@@ -57,9 +44,10 @@ android {
     }
 
     defaultConfig {
-        applicationId = authPackage
+        applicationId = "com.avtotet.store"
         // Android 6+: the Keystore that flutter_secure_storage keeps the refresh token in.
-        minSdk = maxOf(flutter.minSdkVersion, 23)
+        // google_sign_in_android needs 24.
+        minSdk = maxOf(flutter.minSdkVersion, 24)
         manifestPlaceholders["authRedirectScheme"] = authRedirectScheme
         manifestPlaceholders["providerAppLinkHost"] = providerAppLink.host
         manifestPlaceholders["providerAppLinkPath"] = providerAppLink.path.ifEmpty { "/" }
@@ -92,8 +80,20 @@ android {
 
     buildTypes {
         release {
+            // The debug key lets `flutter run --release` work on a machine without the upload
+            // key; a bundle for the store is refused without it, below.
             signingConfig = signingConfigs.getByName(if (keyProperties != null) "release" else "debug")
         }
+    }
+}
+
+// A store bundle signed with the debug key would be another app to Play, App Links and
+// Credential Manager: android/key.properties (with the upload key) is required for one.
+gradle.taskGraph.whenReady {
+    if (rootProject.file("key.properties").exists().not() &&
+        allTasks.any { it.path == ":app:bundleRelease" }
+    ) {
+        throw GradleException("android/key.properties is missing: a release bundle is signed with the upload key")
     }
 }
 

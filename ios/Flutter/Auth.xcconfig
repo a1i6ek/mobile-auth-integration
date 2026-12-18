@@ -1,0 +1,5 @@
+// Written by tool/sync_ios_config.dart from config/auth.json: do not edit.
+AUTH_ISSUER_HOST = id.avtotet.com
+GOOGLE_IOS_CLIENT_ID = 
+GOOGLE_REVERSED_CLIENT_ID = 
+PROVIDER_APP_LINK_HOST = no-provider-app.invalid

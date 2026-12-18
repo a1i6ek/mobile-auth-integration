@@ -13,7 +13,7 @@ the background, and signs out. It does nothing else, so it can be the start of a
   - A phone code by Telegram or WhatsApp, with *Send by … instead*.
   - Social providers (`browser_url`): a Custom Tab on Android, `ASWebAuthenticationSession` on
     iOS. The browser comes back to `com.avtotet.store:/oauth2redirect` with the code.
-  - **Telegram opens the Telegram app** (`lib/src/auth/telegram_app.dart`), as Telegram's Login
+  - **Telegram opens the Telegram app** (`lib/auth/social/telegram_app.dart`), as Telegram's Login
     SDK does, but carrying the server's `app_nonce`, which the SDK cannot:
     1. `oauth.telegram.org/crossapp` (with the bot ID, PKCE, the nonce and this app's App Link
        as the redirect) gives a `tg://` link, and the person confirms in Telegram.
@@ -23,8 +23,8 @@ the background, and signs out. It does nothing else, so it can be the start of a
        `POST /api/v1/native/social/telegram`. The server checks Telegram's signature, the
        issuer, the bot ID as audience and the nonce.
 
-    Without Telegram installed, without Telegram in the export's `social`, or without its link
-    in `config/provider_apps.json`, it signs in in the browser. Each signing certificate (debug, Play app signing) is registered in
+    Without Telegram installed, or without its App Link in `config/auth.json`, it signs in in
+    the browser. Each signing certificate (debug, Play app signing) is registered in
     @BotFather → Bot Settings → Login Widget.
   - *Create an account* with a password, when the flow and the application both allow
     registration. It has a terms box when the application sets terms or privacy URLs.
@@ -48,7 +48,7 @@ the background, and signs out. It does nothing else, so it can be the start of a
     or the refresh token expired.
 - **Sign-out:** revokes the refresh token (`POST /oauth2/revoke`), which ends the session on the
   server, then forgets the tokens, even offline.
-- **The account screen:** the profile from the ID token, and the session (expiry, renewals,
+- **The account screen:** the profile from the server's `/oauth2/userinfo` (the ID token's until it answers), and the session (expiry, renewals,
   scopes). The access, refresh and ID tokens are hidden until tapped, and copyable.
 
 ## Run
@@ -59,19 +59,17 @@ flutter run --dart-define=AUTH_CONFIG=config/auth.dev.json  # this machine, on t
 adb reverse tcp:5173 tcp:5173
 ```
 
-Everything about the identity server and this app's registration is in **`config/auth.json`**,
-the file the admin panel exports (Applications → the app → Export config.json). Replace it
-with a new export whenever the app's settings change. Where each provider's app sends this
-app back (Telegram's App Link from @BotFather) is the app's own, in
-`config/provider_apps.json`: the server keeps none, and an export never touches it. Its format
-is in [`config/FORMAT.md`](config/FORMAT.md). Both sides read it:
+The app keeps its own sign-in settings in **`config/auth.json`**: the identity server, its
+client ID and redirect there, the scopes, and each provider's SDK settings (Google's clients,
+Telegram's App Link). The server exports nothing for it; it answers what each sign-in offers.
+The format is in [`config/FORMAT.md`](config/FORMAT.md). Both sides read it:
 
-- **Dart** loads it at start (`lib/src/config.dart`) and refuses another format or version, an
-  issuer without https (except localhost in debug), or a redirect that isn't a private-use
-  scheme.
-- **The Android build** takes from it the application ID (`android.package`), the redirect
-  scheme for the browser's way back (`application.redirect_uri`), and the provider's App Link
-  (`social[].android_redirect_uri`) for the manifest (`android/app/build.gradle.kts`).
+- **Dart** loads it at start (`lib/auth/config/auth_config.dart`) and refuses an issuer without
+  https (except localhost in debug), a redirect that isn't a private-use scheme, or an App
+  Link that isn't https.
+- **The Android build** takes from it the redirect scheme for the browser's way back
+  (`redirect_uri`) and the providers' App Links (`providers.*.android_app_link`) for the
+  manifest (`android/app/build.gradle.kts`). The application ID is the build's own.
 
 The file holds nothing secret: an app ships everything in it.
 
@@ -85,17 +83,22 @@ LIVE_ISSUER=http://localhost:5173 LIVE_CLIENT_ID=<an app with native sign-in on>
 
 ## Code
 
-| File                             | What                                                        |
-| -------------------------------- | ----------------------------------------------------------- |
-| `lib/src/auth/native_api.dart`   | The native sign-in API: start, every way in, every status   |
-| `lib/src/auth/oauth_client.dart` | Discovery, code exchange with ID token checks, refresh, revoke |
-| `lib/src/auth/attestation.dart`  | Play Integrity and App Attest, through the platform channel |
-| `lib/src/auth/auth_service.dart` | The session: restore, background renewal, sign-out          |
-| `lib/src/ui/sign_in_screen.dart` | Every sign-in screen, drawn from the flow                   |
-| `lib/src/ui/home_screen.dart`    | Signed in: profile, session, tokens                         |
+The architecture, how to update the config and how to run against a local server are in
+[`docs/AUTH.md`](docs/AUTH.md).
+
+| Folder                  | What                                                                   |
+| ----------------------- | ---------------------------------------------------------------------- |
+| `lib/auth/config/`      | `AuthConfig`: the app's own `config/auth.json`, read once, checked     |
+| `lib/auth/api/`         | Pure Dart: every native endpoint, the token endpoint, DTOs, failures   |
+| `lib/auth/flow/`        | The sign-in state machine (`SignInController`), PKCE, the platform ports |
+| `lib/auth/attestation/` | Play Integrity and App Attest, through the platform channel            |
+| `lib/auth/social/`      | Google, Apple and Telegram SDKs, the system browser, passkeys          |
+| `lib/auth/session/`     | Tokens in secure storage, single-flight refresh, the API client, userinfo |
+| `lib/auth/ui/`          | Every sign-in screen, drawn from the server's options; en, ru, ky      |
+| `lib/src/ui/home_screen.dart` | Signed in: profile, session, tokens                              |
 
 ## iOS
 
 App Attest needs the **App Attest** capability: in Xcode, *Runner → Signing & Capabilities → +
 App Attest* (it uses `ios/Runner/Runner.entitlements`). It runs only on a device, not the
-simulator. The iOS side is written but has not been built on this machine.
+simulator. Sign in with Apple and passkeys need their capabilities too (docs/AUTH.md).

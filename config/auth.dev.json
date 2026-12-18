@@ -1,28 +1,17 @@
 {
-  "format": "id-mobile-config",
-  "version": 1,
   "issuer": "http://localhost:5173",
-  "application": {
-    "client_id": "154366c583f77d79135504080c2afd40",
-    "name": "Avtotet Store (Android)",
-    "redirect_uri": "com.avtotet.store:/oauth2redirect",
-    "scopes": [
-      "openid",
-      "profile",
-      "email",
-      "phone",
-      "offline_access",
-      "roles"
-    ],
-    "native_sign_in": true
-  },
+  "client_id": "154366c583f77d79135504080c2afd40",
+  "redirect_uri": "com.avtotet.store:/oauth2redirect",
+  "scopes": [
+    "openid",
+    "profile",
+    "email",
+    "phone",
+    "offline_access",
+    "roles"
+  ],
   "android": {
-    "package": "com.avtotet.store",
     "play_cloud_project_number": ""
   },
-  "ios": {
-    "bundle_id": "",
-    "team_id": ""
-  },
-  "social": []
+  "providers": {}
 }

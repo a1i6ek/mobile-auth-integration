@@ -1,73 +1,60 @@
-# Mobile auth config (`id-mobile-config`, version 1)
+# config/auth.json
 
-The file the identity server's admin panel exports for a mobile application
-(**Applications → the app → Export config.json**). Its Flutter app reads it in two places:
+The app's own sign-in settings. They belong to this project, as in any app with sign-in screens
+of its own: the identity server exports nothing for it. Everything here is public (an app ships
+it); no secret ever goes in.
 
-- **Dart**, as an asset, at start (`lib/src/config.dart`);
-- **the Android build**, which takes the application ID, the redirect scheme and the App Link
-  hosts from it (`android/app/build.gradle.kts`).
+What a sign-in offers is **not** configured here: every sign-in starts with
+`POST /api/v1/native/start`, and the server answers the flow's steps and its providers.
 
-Drop the exported file in as `config/auth.json`, unchanged.
+It is read in three places:
 
-**The app's own file, `config/provider_apps.json`,** holds where each provider's app sends
-this app's builds back. The server keeps none of these (they are issued per app, e.g. by
-@BotFather → Login Widget for Telegram), so the export leaves `android_redirect_uri` and
-`ios_redirect_uri` empty and a new export never overwrites them:
+- **Dart**, as an asset, at start (`lib/auth/config/auth_config.dart`);
+- **the iOS build**, through `ios/Flutter/Auth.xcconfig`, which `tool/sync_ios_config.dart`
+  writes from it (the issuer's host for passkeys, Google's iOS client, the App Link host);
+- **the Android build**, which takes the redirect scheme and the App Links from it
+  (`android/app/build.gradle.kts`).
 
-```json
-{ "telegram": { "android_redirect_uri": "https://app123-login.tg.dev/tglogin", "ios_redirect_uri": "" } }
-```
-
-It applies only to providers the export lists; a value in the export wins. Each must be https.
- A second file is chosen with
-`--dart-define=AUTH_CONFIG=config/auth.dev.json`. Every value is public: an app ships it, so
-the export holds no secrets, no Play Integrity keys, and no provider secrets.
+`--dart-define=AUTH_CONFIG=config/auth.dev.json` picks another file, for a server on this
+machine.
 
 ```json
 {
-  "format": "id-mobile-config",
-  "version": 1,
   "issuer": "https://id.example.com",
-  "application": {
-    "client_id": "…",
-    "name": "Shop",
-    "redirect_uri": "com.example.shop:/oauth2redirect",
-    "scopes": ["openid", "profile", "email", "phone", "offline_access"],
-    "native_sign_in": true
-  },
-  "android": { "package": "com.example.shop", "play_cloud_project_number": "" },
-  "ios": { "bundle_id": "com.example.shop", "team_id": "ABCDE12345" },
-  "social": [
-    {
-      "slug": "telegram",
-      "kind": "telegram",
-      "name": "Telegram",
-      "app_client_id": "7491884325",
-      "android_redirect_uri": "https://app123-login.tg.dev/tglogin",
-      "ios_redirect_uri": ""
+  "client_id": "0b588543bd425ce62930f3b3005e4c38",
+  "redirect_uri": "com.example.shop:/oauth2redirect",
+  "scopes": ["openid", "profile", "email", "phone", "offline_access"],
+  "android": { "play_cloud_project_number": "" },
+  "providers": {
+    "google": {
+      "client_id": "1234-web.apps.googleusercontent.com",
+      "ios_client_id": "1234-ios.apps.googleusercontent.com"
+    },
+    "telegram": {
+      "client_id": "7491884325",
+      "android_app_link": "https://app123-login.tg.dev/tglogin",
+      "ios_app_link": ""
     }
-  ]
+  }
 }
 ```
 
-| Field                                 | What                                                                                       |
-| ------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `format`, `version`                   | Always `id-mobile-config` and `1`; the app refuses anything else                           |
-| `issuer`                              | The identity server, exactly as its `iss`; https (http only to localhost, in debug builds) |
-| `application.client_id`               | The mobile application's client ID (a public client, PKCE)                                  |
-| `application.name`                    | Its name, for display                                                                      |
-| `application.redirect_uri`            | One of its registered redirect URIs, a private-use scheme; social sign-in comes back to it |
-| `application.scopes`                  | What sign-in asks for: the application's allowed scopes                                    |
-| `application.native_sign_in`          | Whether the app may sign in on its own screens (`native_sign_in` in the panel)             |
-| `android.package`                     | The Android application ID, as listed under the app's Android apps                         |
-| `android.play_cloud_project_number`   | Play Integrity's Google Cloud project, for builds not installed from Play; may be empty    |
-| `ios.bundle_id`, `ios.team_id`        | From the app's iOS app IDs (`TEAMID.bundle.id`); may be empty                              |
-| `social[]`                            | The social providers the application's flow offers, with what an app needs for each        |
-| `social[].slug`, `kind`, `name`       | As the server's providers have them (`/api/v1/native/start` lists the same)                |
-| `social[].app_client_id`              | The provider's client ID its app SDK or app flow uses (Telegram: the bot ID); may be empty |
-| `social[].android_redirect_uri`       | Empty in an export; the app's `provider_apps.json` supplies it                             |
-| `social[].ios_redirect_uri`           | Empty in an export; the same, for iOS                                                      |
+| Field                               | What, and where it comes from                                                                     |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `issuer`                            | The identity server, exactly as its `iss`; https (plain http only to localhost, in debug builds)  |
+| `client_id`                         | The app's client ID: admin panel → Applications → the app                                         |
+| `redirect_uri`                      | One of its Redirect URIs, with the app's own scheme; a sign-in in the browser comes back to it   |
+| `scopes`                            | What sign-in asks for: the application's allowed scopes, or fewer                                 |
+| `android.play_cloud_project_number` | Play Integrity's Google Cloud project, for builds Play did not install; may be empty             |
+| `providers`                         | Each provider's SDK settings, keyed by the provider's slug on the server (Social in the panel)    |
+| `….client_id`                       | The provider's web client (Google: the SDK's `serverClientId`; Telegram: the bot ID)              |
+| `….ios_client_id`                   | Google's iOS OAuth client, which iOS signs in as                                                  |
+| `….android_app_link`, `ios_app_link` | Where the provider's app sends the sign-in back (Telegram: @BotFather → Login Widget); https     |
 
-What the server says at each sign-in still decides what is offered: the flow's steps and its
-providers come from `POST /api/v1/native/start`. A provider in `social` but not in the flow is
-not shown; one in the flow but without app settings here signs in in the browser.
+A provider the server offers but this file has nothing for signs in through the browser
+(Google, which signs in only in its own sheet on a phone, says what is missing instead).
+
+**On the server**, for a provider's SDK to sign in from the app, its own clients are listed on
+the provider: admin panel → Social → the provider → **App client IDs** (Google's iOS and Android
+OAuth clients, Apple's bundle IDs). The server takes an ID token only for the provider's web
+client or one of these.
