@@ -57,7 +57,14 @@ void main() {
   });
 
   UserInfoApi api(Future<http.Response> Function(http.Request) answer) =>
-      UserInfoApi(AuthHttpClient(auth, MockClient(answer)), issuer);
+      UserInfoApi(
+        AuthHttpClient(
+          auth,
+          origins: {issuer.origin},
+          inner: MockClient(answer),
+        ),
+        issuer,
+      );
 
   test('asks the server, with the session\'s access token', () async {
     late http.Request sent;

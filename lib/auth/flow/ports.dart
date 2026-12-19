@@ -5,6 +5,18 @@
 import '../api/json.dart';
 import '../api/models.dart';
 
+/// How the person proved who they are at sign-in: a code to their phone number, their email
+/// address (a code or the password), or something else (a provider, a passkey). The server's
+/// `amr` says `otp` for both codes, so the app records it.
+enum SignedInWith {
+  phone,
+  email,
+  other;
+
+  static SignedInWith named(Object? name) =>
+      values.where((one) => one.name == name).firstOrNull ?? other;
+}
+
 /// App Attest or Play Integrity over a challenge. Answers null when this device cannot attest
 /// (a simulator, no Play services); throws nothing.
 abstract interface class Attestor {
@@ -73,5 +85,9 @@ abstract interface class PasskeyPlatform {
 
 /// Where a finished sign-in's tokens go (the session).
 abstract interface class TokenSink {
-  Future<void> signedIn(TokenResponse tokens);
+  /// [via]: what the person proved, for the app to show the number or address they used.
+  Future<void> signedIn(
+    TokenResponse tokens, {
+    SignedInWith via = SignedInWith.other,
+  });
 }

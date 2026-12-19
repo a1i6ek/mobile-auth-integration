@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:store/auth/flow/ports.dart';
 import 'package:store/auth/api/auth_failure.dart';
 import 'package:store/auth/api/models.dart';
 import 'package:store/auth/flow/sign_in_state.dart';
@@ -33,6 +34,15 @@ void main() {
         [true, true, false, false],
       );
       expect(menu.canRegister, isTrue);
+    });
+
+    test('names the API the token is for, when the app has one', () async {
+      expect(
+        (await started(Harness())).server.starts.single.containsKey('resource'),
+        isFalse,
+      );
+      final h = await started(Harness(resource: 'https://api.example.com'));
+      expect(h.server.starts.single['resource'], 'https://api.example.com');
     });
 
     test('never reuses a start: each sign-in reads the flow again', () async {
@@ -131,13 +141,14 @@ void main() {
       await h.controller.submitPassword('ada@example.com', 'right password');
       expectSignedIn(h);
       expect(h.controller.error, isNull);
+      expect(h.sink.via, [SignedInWith.email]);
     });
 
     test('emailed code, offered before the password', () async {
       final h = await started(Harness());
       await h.controller.continueWithEmail(' ada@example.com ');
       expect(
-        h.server.bodies['/api/v1/native/email']?['email'],
+        h.server.bodies['/api/v1/native/login/start']?['identifier'],
         'ada@example.com',
       );
       final entry = h.controller.state as EmailCodeEntry;
@@ -157,6 +168,7 @@ void main() {
         'accept_terms': true,
       });
       expectSignedIn(h);
+      expect(h.sink.via, [SignedInWith.email]);
     });
 
     test('phone code by the channel picked, another by the other', () async {
@@ -192,6 +204,7 @@ void main() {
       );
       await h.controller.submitCode('000000');
       expectSignedIn(h);
+      expect(h.sink.via, [SignedInWith.phone], reason: 'shown as the number');
     });
 
     test('register, refused for a short password, then made', () async {
@@ -250,6 +263,7 @@ void main() {
         'passkey-handle',
       );
       expectSignedIn(h);
+      expect(h.sink.via, [SignedInWith.other]);
     });
   });
 
@@ -380,7 +394,14 @@ void main() {
     });
 
     test('a provider\'s refusal in the browser ends the sign-in', () async {
-      final h = Harness();
+      late Harness h;
+      h = Harness(
+        browser: FakeBrowser(
+          (_) => Uri.parse(
+            '$redirectUri?error=access_denied&state=${h.server.state}',
+          ),
+        ),
+      );
       h.server.providers = [
         {...google, 'app_tokens': false},
       ];
@@ -392,6 +413,34 @@ void main() {
         h.controller.state,
         isA<SignInRefused>().having((r) => r.error, 'error', 'access_denied'),
       );
+    });
+
+    test('a refusal this sign-in did not ask for is not its answer', () async {
+      // No state, or another's: something else fired the app's redirect.
+      for (final query in [
+        'error=access_denied',
+        'error=access_denied&state=x',
+      ]) {
+        final h = Harness(
+          browser: FakeBrowser((_) => Uri.parse('$redirectUri?$query')),
+        );
+        h.server.providers = [
+          {...google, 'app_tokens': false},
+        ];
+        await started(h);
+        await h.controller.signInWithProvider(
+          (h.controller.state as ChooseMethod).menu.providers.single,
+        );
+        expect(
+          h.controller.state,
+          isA<SignInFailed>().having(
+            (f) => (f.failure as UnexpectedAnswer).code,
+            'code',
+            'state_mismatch',
+          ),
+          reason: query,
+        );
+      }
     });
   });
 
@@ -525,7 +574,7 @@ void main() {
         ]);
         expect(h.controller.state, isA<PasswordChange>());
         await h.controller.changePassword('a brand new password');
-        expect(h.server.bodies['/api/v1/account/reset-password'], {
+        expect(h.server.bodies['/api/v1/auth/reset-password'], {
           'token': 'reset-1',
           'password': 'a brand new password',
         });
@@ -605,7 +654,10 @@ void main() {
       now = now.add(const Duration(minutes: 2));
       await h.controller.continueWithEmail('ada@example.com');
       expect(h.server.startsCount, 2);
-      expect(h.server.bodies['/api/v1/native/email']?['request'], 'request-2');
+      expect(
+        h.server.bodies['/api/v1/native/login/start']?['request'],
+        'request-2',
+      );
     });
 
     test(

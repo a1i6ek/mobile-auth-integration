@@ -113,19 +113,24 @@ void main() {
     );
     expect(telegram.dy, lessThan(googleAt.dy));
 
-    // One field for both: a number shows the country code and each channel.
-    expect(find.text('Email or phone number'), findsOneWidget);
-    expect(find.byKey(const Key('country')), findsNothing);
-    await tester.enterText(find.byKey(const Key('identifier-field')), '555');
-    await tester.pumpAndSettle();
+    // The phone number first, with its country and each channel; email on request.
+    expect(find.text('Phone number'), findsOneWidget);
     expect(find.byKey(const Key('country')), findsOneWidget);
     expect(find.byKey(const Key('send-telegram')), findsOneWidget);
     expect(find.byKey(const Key('send-whatsapp')), findsOneWidget);
     expect(find.byKey(const Key('continue')), findsNothing);
     expect(find.byKey(const Key('use-password')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('use-email')));
+    await tester.pumpAndSettle();
+    expect(find.text('Email'), findsOneWidget);
+    expect(find.byKey(const Key('country')), findsNothing);
+    expect(find.byKey(const Key('continue')), findsOneWidget);
+    expect(find.byKey(const Key('use-password')), findsOneWidget);
+    expect(find.byKey(const Key('use-phone')), findsOneWidget);
   });
 
-  group('one field for the address or the number', () {
+  group('the phone number first, email on request', () {
     Harness phoneAndEmail() {
       final h = Harness();
       h.server.login = {
@@ -140,17 +145,18 @@ void main() {
     testWidgets('an address goes on as an address', (tester) async {
       final h = phoneAndEmail();
       await show(tester, h);
+      await tester.tap(find.byKey(const Key('use-email')));
+      await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const Key('identifier-field')),
         ' a@example.com ',
       );
       await tester.tap(find.byKey(const Key('continue')));
       await tester.pumpAndSettle();
-      expect(
-        h.server.bodies['/api/v1/native/email']?['email'],
-        'a@example.com',
-      );
-      expect(h.server.bodies['/api/v1/native/phone'], isNull);
+      expect(h.server.bodies['/api/v1/native/login/start'], {
+        'identifier': 'a@example.com',
+        'request': 'request-1',
+      });
     });
 
     testWidgets('a number takes the country picked, in E.164', (tester) async {
@@ -164,8 +170,8 @@ void main() {
       expect(find.text('🇰🇬 +996'), findsOneWidget);
       await tester.tap(find.byKey(const Key('continue')));
       await tester.pumpAndSettle();
-      expect(h.server.bodies['/api/v1/native/phone'], {
-        'phone': '+996555123456',
+      expect(h.server.bodies['/api/v1/native/login/start'], {
+        'identifier': '+996555123456',
         'channel': 'telegram',
         'request': 'request-1',
       });
@@ -184,7 +190,10 @@ void main() {
       expect(find.byKey(const Key('country')), findsNothing);
       await tester.tap(find.byKey(const Key('continue')));
       await tester.pumpAndSettle();
-      expect(h.server.bodies['/api/v1/native/phone']?['phone'], '+77000000000');
+      expect(
+        h.server.bodies['/api/v1/native/login/start']?['identifier'],
+        '+77000000000',
+      );
     });
 
     testWidgets('the picker changes the country code', (tester) async {
@@ -200,23 +209,30 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('continue')));
       await tester.pumpAndSettle();
-      expect(h.server.bodies['/api/v1/native/phone']?['phone'], '+7555');
+      expect(
+        h.server.bodies['/api/v1/native/login/start']?['identifier'],
+        '+7555',
+      );
     });
 
-    testWidgets('what is neither is said so, and nothing is sent', (
+    testWidgets('what is not a number, or not an address, is said so', (
       tester,
     ) async {
       final h = phoneAndEmail();
       await show(tester, h);
+      // Letters never reach the number's field; a lone + is no number.
+      await tester.enterText(find.byKey(const Key('identifier-field')), '+');
+      await tester.tap(find.byKey(const Key('continue')));
+      await tester.pumpAndSettle();
+      expect(find.text('That phone number is not valid.'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('use-email')));
+      await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('identifier-field')), 'bob');
       await tester.tap(find.byKey(const Key('continue')));
       await tester.pumpAndSettle();
-      expect(
-        find.text('Enter an email address or a phone number'),
-        findsOneWidget,
-      );
-      expect(h.server.bodies['/api/v1/native/email'], isNull);
-      expect(h.server.bodies['/api/v1/native/phone'], isNull);
+      expect(find.text('Enter an email address'), findsOneWidget);
+      expect(h.server.bodies['/api/v1/native/login/start'], isNull);
     });
 
     testWidgets('a flow with numbers alone asks for a number', (tester) async {
@@ -229,6 +245,21 @@ void main() {
       await show(tester, h);
       expect(find.text('Phone number'), findsOneWidget);
       expect(find.byKey(const Key('country')), findsOneWidget);
+      expect(find.byKey(const Key('use-email')), findsNothing);
+    });
+
+    testWidgets('a flow with addresses alone asks for an address', (
+      tester,
+    ) async {
+      final h = Harness();
+      h.server.login = {
+        ...h.server.login,
+        'steps': ['identifier', 'email_code'],
+      };
+      await show(tester, h);
+      expect(find.text('Email'), findsOneWidget);
+      expect(find.byKey(const Key('country')), findsNothing);
+      expect(find.byKey(const Key('use-phone')), findsNothing);
     });
   });
 

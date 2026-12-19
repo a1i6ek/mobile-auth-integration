@@ -1,4 +1,17 @@
 import '../api/json.dart';
+import '../flow/ports.dart';
+
+/// The person's number or address, whichever they signed in with; else the number, then the
+/// address (a social account may have either, or neither).
+String? contactOf(JsonObject claims, SignedInWith via) {
+  final phone = claims['phone_number'];
+  final email = claims['email'];
+  final order = via == SignedInWith.email ? [email, phone] : [phone, email];
+  for (final candidate in order) {
+    if (candidate is String && candidate.isNotEmpty) return candidate;
+  }
+  return null;
+}
 
 /// A claim holding a list of names; anything else is none.
 List<String> claimNames(Object? value) => value is List
@@ -15,6 +28,7 @@ class Session {
     required this.refreshToken,
     required this.idToken,
     this.refreshCount = 0,
+    this.signedInWith = SignedInWith.other,
   });
 
   final String accessToken;
@@ -22,6 +36,7 @@ class Session {
   final String? refreshToken;
   final String? idToken;
   final int refreshCount;
+  final SignedInWith signedInWith;
 
   JsonObject get idClaims => jwtClaims(idToken);
   JsonObject get accessClaims => jwtClaims(accessToken);
@@ -47,15 +62,8 @@ class Session {
   bool expiresWithin(Duration margin, DateTime now) =>
       !accessExpiresAt.isAfter(now.add(margin));
 
-  /// How to reach the person, as the ID token says: an email address, else a phone number (a
-  /// phone-only or social account may have no address).
-  String? get contact {
-    final c = idClaims;
-    for (final candidate in [c['email'], c['phone_number']]) {
-      if (candidate is String && candidate.isNotEmpty) return candidate;
-    }
-    return null;
-  }
+  /// The number or address the person signed in with, as the ID token says ([contactOf]).
+  String? get contact => contactOf(idClaims, signedInWith);
 
   /// The name to greet someone by: name, given and family name, username, email.
   String get displayName {
@@ -68,8 +76,7 @@ class Session {
       c['name'],
       given,
       c['preferred_username'],
-      c['email'],
-      c['phone_number'],
+      contact,
     ]) {
       if (candidate is String && candidate.trim().isNotEmpty) {
         return candidate.trim();
@@ -90,6 +97,7 @@ class Session {
     refreshToken: refreshToken ?? this.refreshToken,
     idToken: idToken ?? this.idToken,
     refreshCount: refreshCount + 1,
+    signedInWith: signedInWith,
   );
 
   @override

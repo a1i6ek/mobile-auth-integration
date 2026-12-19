@@ -64,18 +64,24 @@ class NativeAuthApi {
     if (language.isNotEmpty) 'language': language,
   });
 
-  Future<CodeChallenge> startEmail({
+  /// Starts the emailed-code or the phone sign-in from what was typed (ADR 0032): the server
+  /// reads it — an `@` is an address, anything else a number — and its reading decides which
+  /// code follows; [channel] is used only for a number.
+  Future<CodeChallenge> startCode({
     required String request,
-    required String email,
-  }) async => CodeChallenge.email(
-    _inner(
-      await _transport.postJson('$_base/email', {
-        'request': request,
-        'email': email,
-      }),
-      'code',
-    ),
-  );
+    required String identifier,
+    PhoneChannel? channel,
+  }) async {
+    final json = await _transport.postJson('$_base/login/start', {
+      'request': request,
+      'identifier': identifier,
+      if (channel != null) 'channel': channel.wire,
+    });
+    return switch (json.string('kind')) {
+      'phone' => CodeChallenge.phone(_inner(json, 'phone')),
+      _ => CodeChallenge.email(_inner(json, 'code')),
+    };
+  }
 
   Future<CodeChallenge> resendEmail(String handle) async => CodeChallenge.email(
     _inner(
@@ -93,21 +99,6 @@ class NativeAuthApi {
     'code': code,
     'accept_terms': acceptTerms,
   });
-
-  Future<CodeChallenge> startPhone({
-    required String request,
-    required String phone,
-    required PhoneChannel channel,
-  }) async => CodeChallenge.phone(
-    _inner(
-      await _transport.postJson('$_base/phone', {
-        'request': request,
-        'phone': phone,
-        'channel': channel.wire,
-      }),
-      'phone',
-    ),
-  );
 
   Future<CodeChallenge> resendPhone({
     required String handle,
@@ -216,7 +207,7 @@ class NativeAuthApi {
   Future<void> resetPassword({
     required String token,
     required String password,
-  }) => _transport.postJson('/api/v1/account/reset-password', {
+  }) => _transport.postJson('/api/v1/auth/reset-password', {
     'token': token,
     'password': password,
   });

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:store/auth/flow/ports.dart';
 import 'package:store/auth/api/auth_failure.dart';
 import 'package:store/auth/api/models.dart';
 import 'package:store/auth/session/auth_http_client.dart';
@@ -93,7 +94,11 @@ void main() {
       seen.add(token);
       return http.Response('', token == 'Bearer access-1' ? 401 : 200);
     });
-    final client = AuthHttpClient(auth, api);
+    final client = AuthHttpClient(
+      auth,
+      origins: {'https://api.example.com'},
+      inner: api,
+    );
     authority.gate = Completer();
 
     final requests = [
@@ -107,6 +112,30 @@ void main() {
     expect(authority.refreshes, 1);
     expect(responses.map((r) => r.statusCode), everyElement(200));
     expect(seen.where((t) => t == 'Bearer access-2'), hasLength(5));
+  });
+
+  test('the token is never sent to another host', () async {
+    var sent = 0;
+    final client = AuthHttpClient(
+      auth,
+      origins: {'https://api.example.com'},
+      inner: MockClient((_) async {
+        sent++;
+        return http.Response('', 200);
+      }),
+    );
+    for (final elsewhere in [
+      'https://evil.example/orders',
+      'http://api.example.com/orders',
+      'https://api.example.com.evil.example/orders',
+    ]) {
+      await expectLater(
+        client.get(Uri.parse(elsewhere)),
+        throwsArgumentError,
+        reason: elsewhere,
+      );
+    }
+    expect(sent, 0);
   });
 
   test(
@@ -167,5 +196,29 @@ void main() {
     expect(authority.refreshes, 1);
     expect(await restored.accessToken(), 'access-2');
     restored.dispose();
+  });
+
+  test('keeps what the sign-in proved across a restart', () async {
+    final store = MemoryStore();
+    final first = AuthRepository(authority: FakeAuthority(), store: store);
+    await first.signedIn(
+      const TokenResponse(
+        accessToken: 'a',
+        expiresIn: Duration(minutes: 5),
+        refreshToken: 'r',
+      ),
+      via: SignedInWith.phone,
+    );
+    expect(store.kept!.signedInWith, SignedInWith.phone);
+
+    final restarted = AuthRepository(authority: FakeAuthority(), store: store);
+    await restarted.restore();
+    expect(restarted.session!.signedInWith, SignedInWith.phone);
+    await restarted.accessToken(force: true);
+    expect(
+      restarted.session!.signedInWith,
+      SignedInWith.phone,
+      reason: 'a refresh keeps it',
+    );
   });
 }

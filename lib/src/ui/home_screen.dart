@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
 import '../../auth/api/json.dart';
+import '../../auth/flow/ports.dart';
 import '../../auth/session/auth_repository.dart';
+import '../../auth/session/session.dart';
 
 /// Who is signed in, and how the session stands: the tokens, how they renew, signing out.
 class HomeScreen extends StatefulWidget {
@@ -108,6 +110,14 @@ class _HomeScreenState extends State<HomeScreen> {
     if (session == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final claims = {...session.idClaims, ...?_profile};
+    final email = _row(
+      'Email',
+      _verified(claims['email'], claims['email_verified']),
+    );
+    final phone = _row(
+      'Phone',
+      _verified(claims['phone_number'], claims['phone_number_verified']),
+    );
     final left = session.accessExpiresAt.difference(DateTime.now());
 
     return Scaffold(
@@ -144,7 +154,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 session.displayName,
                 style: theme.textTheme.titleLarge,
               ),
-              subtitle: Text(session.contact ?? ''),
+              subtitle: Text(
+                contactOf(claims, session.signedInWith) ?? '',
+                key: const Key('contact'),
+              ),
             ),
             const Divider(),
             _section('Profile'),
@@ -156,14 +169,17 @@ class _HomeScreenState extends State<HomeScreen> {
                   ? 'the ID token (the server could not be reached)'
                   : 'the ID token, until the server answers',
             ),
-            _row('Email', _verified(claims['email'], claims['email_verified'])),
-            _row(
-              'Phone',
-              _verified(
-                claims['phone_number'],
-                claims['phone_number_verified'],
-              ),
-            ),
+            // What the person signed in with comes first.
+            for (final row
+                in session.signedInWith == SignedInWith.email
+                    ? [email, phone]
+                    : [phone, email])
+              row,
+            _row('Signed in with', switch (session.signedInWith) {
+              SignedInWith.phone => 'a code to the phone number',
+              SignedInWith.email => 'the email address',
+              SignedInWith.other => 'a provider or a passkey',
+            }),
             _row('Username', '${claims['preferred_username'] ?? '—'}'),
             _row(
               'Roles',

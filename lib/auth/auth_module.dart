@@ -71,6 +71,7 @@ class AuthModule {
     clientId: config.clientId,
     redirectUri: config.redirectUri,
     scope: config.scope,
+    resource: config.apiResource,
     sink: repository,
     attestor: _attestor,
     browser: _browser,
@@ -78,7 +79,11 @@ class AuthModule {
     passkeys: _passkeys,
   );
 
-  /// The client for this app's own APIs.
-  http.Client apiClient([http.Client? inner]) =>
-      AuthHttpClient(repository, inner ?? _client);
+  /// The client for this app's own APIs, sending the access token only to the identity server
+  /// and `api.url`.
+  http.Client apiClient([http.Client? inner]) => AuthHttpClient(
+    repository,
+    origins: config.tokenOrigins,
+    inner: inner ?? _client,
+  );
 }

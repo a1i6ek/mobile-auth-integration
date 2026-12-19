@@ -23,8 +23,9 @@ machine.
   "issuer": "https://id.example.com",
   "client_id": "0b588543bd425ce62930f3b3005e4c38",
   "redirect_uri": "com.example.shop:/oauth2redirect",
-  "scopes": ["openid", "profile", "email", "phone", "offline_access"],
+  "scopes": ["openid", "profile", "phone", "email", "offline_access"],
   "android": { "play_cloud_project_number": "" },
+  "api": { "resource": "https://api.example.com", "url": "https://api.example.com" },
   "providers": {
     "google": {
       "client_id": "1234-web.apps.googleusercontent.com",
@@ -46,10 +47,16 @@ machine.
 | `redirect_uri`                      | One of its Redirect URIs, with the app's own scheme; a sign-in in the browser comes back to it   |
 | `scopes`                            | What sign-in asks for: the application's allowed scopes, or fewer                                 |
 | `android.play_cloud_project_number` | Play Integrity's Google Cloud project, for builds Play did not install; may be empty             |
+| `api.resource`                      | The app's API as registered at the identity server (APIs → Identifier): the access token's `aud`; optional |
+| `api.url`                           | Where the API is called; the access token is sent only there and to the issuer (`AuthModule.apiClient`) |
 | `providers`                         | Each provider's SDK settings, keyed by the provider's slug on the server (Social in the panel)    |
 | `….client_id`                       | The provider's web client (Google: the SDK's `serverClientId`; Telegram: the bot ID)              |
 | `….ios_client_id`                   | Google's iOS OAuth client, which iOS signs in as                                                  |
 | `….android_app_link`, `ios_app_link` | Where the provider's app sends the sign-in back (Telegram: @BotFather → Login Widget); https     |
+
+With an API, ask for its scopes too (the store API's `store.read` and `store.write`), and allow
+the application to call it in the admin panel (the API → Applications), or the start is refused
+with `invalid_target`.
 
 A provider the server offers but this file has nothing for signs in through the browser
 (Google, which signs in only in its own sheet on a phone, says what is missing instead).

@@ -9,9 +9,9 @@ import 'identifier.dart';
 import 'phone_countries.dart';
 import 'sign_in_screen.dart';
 
-/// The first screen, laid out as Google's and Telegram's are: one field for the address or the
-/// number, one action, then passkeys and each provider. Everything on it is what the server's
-/// answer to the start offers.
+/// The first screen, laid out as Telegram's is: the phone number first, with its country, and
+/// email as the other way; one action, then passkeys and each provider. Everything on it is what
+/// the server's answer to the start offers.
 class MethodChooser extends StatefulWidget {
   const MethodChooser({
     super.key,
@@ -29,8 +29,14 @@ class MethodChooser extends StatefulWidget {
 }
 
 class _MethodChooserState extends State<MethodChooser> {
+  /// Phone first; email where it is all there is, or where the person was signing in by email.
+  late bool _byPhone =
+      _menu.phone &&
+      !(_menu.email &&
+          widget.controller.draft.phone.isEmpty &&
+          widget.controller.draft.email.isNotEmpty);
   late final _field = TextEditingController(
-    text: widget.controller.draft.phone.isNotEmpty && widget.menu.phone
+    text: _byPhone
         ? widget.controller.draft.phone
         : widget.controller.draft.email,
   )..addListener(_typed);
@@ -41,20 +47,19 @@ class _MethodChooserState extends State<MethodChooser> {
         : widget.menu.login.phoneDefaultCountry,
   );
   late PhoneCountry? _country = _countries.initial;
-  late IdentifierKind _kind = _kindOf(_field.text);
   bool _unreadable = false;
 
   SignInController get _c => widget.controller;
   SignInMenu get _menu => widget.menu;
 
-  IdentifierKind _kindOf(String text) =>
-      identifierKind(text, email: _menu.email, phone: _menu.phone);
+  late bool _ownCode = hasCountryCode(_field.text);
 
+  /// Redraws only when the country code's place changes, or an error is cleared.
   void _typed() {
-    final kind = _kindOf(_field.text);
-    if (kind != _kind || _unreadable) {
+    final ownCode = hasCountryCode(_field.text);
+    if (ownCode != _ownCode || _unreadable) {
       setState(() {
-        _kind = kind;
+        _ownCode = ownCode;
         _unreadable = false;
       });
     }
@@ -66,29 +71,41 @@ class _MethodChooserState extends State<MethodChooser> {
     super.dispose();
   }
 
-  /// The country code shows only where it is added: a number typed without its own `+`.
-  bool get _showsCountry =>
-      _menu.phone &&
-      (_kind == IdentifierKind.phone || !_menu.email) &&
-      !hasCountryCode(_field.text);
+  /// The country code shows unless the number is typed with its own `+`.
+  bool get _showsCountry => _byPhone && !_ownCode;
+
+  /// Switches between the phone number and email, keeping what was typed in each.
+  void _switch() {
+    if (_byPhone) {
+      _c.draft.phone = _field.text.trim();
+    } else {
+      _c.draft.email = _field.text.trim();
+    }
+    setState(() {
+      _byPhone = !_byPhone;
+      _unreadable = false;
+      _field.text = _byPhone ? _c.draft.phone : _c.draft.email;
+    });
+  }
 
   void _continue([PhoneChannel? channel]) {
-    switch (_kind) {
-      case IdentifierKind.email:
-        _c.draft.phone = '';
-        _c.continueWithEmail(_field.text);
-      case IdentifierKind.phone:
-        final country = _country;
-        final typed = _field.text;
-        if (country == null && !hasCountryCode(typed)) return;
-        _c.draft
-          ..phone = typed.trim()
-          ..country = country?.region ?? _c.draft.country;
-        final e164 = (country ?? const PhoneCountry('', '')).e164(typed);
-        _c.sendPhoneCode(e164, channel ?? _menu.phoneChannels.first);
-      case IdentifierKind.none:
-        if (_field.text.trim().isNotEmpty) setState(() => _unreadable = true);
+    final typed = _field.text;
+    if (!(_byPhone ? looksLikePhone(typed) : looksLikeEmail(typed))) {
+      if (typed.trim().isNotEmpty) setState(() => _unreadable = true);
+      return;
     }
+    if (!_byPhone) {
+      _c.draft.phone = '';
+      _c.continueWithEmail(typed);
+      return;
+    }
+    final country = _country;
+    if (country == null && !hasCountryCode(typed)) return;
+    _c.draft
+      ..phone = typed.trim()
+      ..country = country?.region ?? _c.draft.country;
+    final e164 = (country ?? const PhoneCountry('', '')).e164(typed);
+    _c.sendPhoneCode(e164, channel ?? _menu.phoneChannels.first);
   }
 
   Future<void> _pickCountry() async {
@@ -175,34 +192,30 @@ class _MethodChooserState extends State<MethodChooser> {
   }
 
   List<Widget> _identifier(AuthText t, bool busy) {
-    final label = _menu.email && _menu.phone
-        ? t.emailOrPhone
-        : _menu.email
-        ? t.email
-        : t.phone;
     final channels = _menu.phoneChannels;
-    final byChannel = _kind == IdentifierKind.phone && channels.length > 1;
+    final byChannel = _byPhone && channels.length > 1;
     final country = _country;
     return [
       TextField(
         key: const Key('identifier-field'),
         controller: _field,
         enabled: !busy,
-        keyboardType: _menu.email
-            ? TextInputType.emailAddress
-            : TextInputType.phone,
+        keyboardType: _byPhone
+            ? TextInputType.phone
+            : TextInputType.emailAddress,
         textInputAction: byChannel ? TextInputAction.done : TextInputAction.go,
-        autofillHints: [
-          if (_menu.email) ...[AutofillHints.email, AutofillHints.username],
-          if (_menu.phone) AutofillHints.telephoneNumber,
-        ],
+        autofillHints: _byPhone
+            ? const [AutofillHints.telephoneNumber]
+            : const [AutofillHints.email, AutofillHints.username],
         autocorrect: false,
-        inputFormatters: _menu.email
-            ? null
-            : [FilteringTextInputFormatter.allow(RegExp(r'[0-9 +()\-.]'))],
+        inputFormatters: _byPhone
+            ? [FilteringTextInputFormatter.allow(RegExp(r'[0-9 +()\-.]'))]
+            : null,
         decoration: InputDecoration(
-          labelText: label,
-          errorText: _unreadable ? t.identifierInvalid : null,
+          labelText: _byPhone ? t.phone : t.email,
+          errorText: _unreadable
+              ? (_byPhone ? t.phoneInvalid : t.emailInvalid)
+              : null,
           prefixIcon: _showsCountry && country != null
               ? Padding(
                   padding: const EdgeInsetsDirectional.only(start: 4),
@@ -245,7 +258,13 @@ class _MethodChooserState extends State<MethodChooser> {
           busy: busy,
           onPressed: _continue,
         ),
-      if (_menu.emailCode && _menu.password && _kind != IdentifierKind.phone)
+      if (_menu.email && _menu.phone)
+        TextButton(
+          key: Key(_byPhone ? 'use-email' : 'use-phone'),
+          onPressed: busy ? null : _switch,
+          child: Text(_byPhone ? t.useEmailInstead : t.usePhoneInstead),
+        ),
+      if (_menu.emailCode && _menu.password && !_byPhone)
         TextButton(
           key: const Key('use-password'),
           onPressed: busy

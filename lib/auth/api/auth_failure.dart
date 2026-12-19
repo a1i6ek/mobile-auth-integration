@@ -1,5 +1,5 @@
 // Every way a call to the identity server can fail, from the problem codes it defines
-// (internal/authreq, internal/http/signedin, web/docs conventions.md) and the OAuth errors of
+// (internal/authreq, internal/http/signedin, internal/http/respond) and the OAuth errors of
 // its provider endpoints. Codes not mapped here stay [UnknownFailure] with their code.
 
 import 'json.dart';

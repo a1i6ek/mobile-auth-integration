@@ -34,6 +34,7 @@ class SignInController extends ChangeNotifier {
     required this.clientId,
     required this.redirectUri,
     required this.scope,
+    this.resource = '',
     required this._sink,
     this._attestor,
     this._browser,
@@ -46,6 +47,9 @@ class SignInController extends ChangeNotifier {
   final NativeAuthApi _api;
   final OAuthApi _oauth;
   final TokenSink _sink;
+
+  /// What this sign-in proves, kept with the session.
+  SignedInWith _via = SignedInWith.other;
   final Attestor? _attestor;
   final BrowserAuth? _browser;
   final List<ProviderSdk> _sdks;
@@ -56,6 +60,9 @@ class SignInController extends ChangeNotifier {
   final String clientId;
   final String redirectUri;
   final String scope;
+
+  /// The API the access token is for (RFC 8707), its audience; empty: the identity server only.
+  final String resource;
 
   /// A handle this close to its end is replaced before use rather than sent.
   static const expiryMargin = Duration(seconds: 30);
@@ -123,6 +130,7 @@ class SignInController extends ChangeNotifier {
           state: secrets.state,
           nonce: secrets.nonce,
           codeChallenge: secrets.challenge,
+          resource: resource,
           attestation: proof,
         ),
       );
@@ -181,6 +189,7 @@ class SignInController extends ChangeNotifier {
   }
 
   Future<void> submitPassword(String email, String password) => _run(() async {
+    _via = SignedInWith.email;
     draft.email = email.trim();
     final step = await _withRequest(
       (request) => _api.password(
@@ -199,6 +208,7 @@ class SignInController extends ChangeNotifier {
     String lastName = '',
     bool acceptTerms = false,
   }) => _run(() async {
+    _via = SignedInWith.email;
     draft
       ..email = email.trim()
       ..firstName = firstName.trim()
@@ -231,10 +241,7 @@ class SignInController extends ChangeNotifier {
 
   Future<void> sendEmailCode(String email) => _run(() async {
     draft.email = email.trim();
-    final challenge = await _withRequest(
-      (request) => _api.startEmail(request: request, email: draft.email),
-    );
-    _set(EmailCodeEntry(challenge));
+    await _startCode(draft.email);
   });
 
   Future<void> sendPhoneCode(String phone, PhoneChannel channel) =>
@@ -242,15 +249,24 @@ class SignInController extends ChangeNotifier {
         draft
           ..phone = phone.trim()
           ..channel = channel;
-        final challenge = await _withRequest(
-          (request) => _api.startPhone(
-            request: request,
-            phone: draft.phone,
-            channel: channel,
-          ),
-        );
-        _set(PhoneCodeEntry(challenge));
+        await _startCode(draft.phone, channel: channel);
       });
+
+  /// One start for both (`POST /api/v1/native/login/start`): the server reads what was typed,
+  /// and its reading, not the field it came from, decides which code screen follows.
+  Future<void> _startCode(String identifier, {PhoneChannel? channel}) async {
+    final challenge = await _withRequest(
+      (request) => _api.startCode(
+        request: request,
+        identifier: identifier,
+        channel: channel,
+      ),
+    );
+    _via = challenge.byPhone ? SignedInWith.phone : SignedInWith.email;
+    _set(
+      challenge.byPhone ? PhoneCodeEntry(challenge) : EmailCodeEntry(challenge),
+    );
+  }
 
   /// Another code, by [channel] for a phone (another of the challenge's channels).
   Future<void> resendCode({PhoneChannel? channel}) => _run(() async {
@@ -294,6 +310,7 @@ class SignInController extends ChangeNotifier {
 
   /// A passkey alone, through the platform's sheet.
   Future<void> signInWithPasskey() => _run(() async {
+    _via = SignedInWith.other;
     final passkeys = _passkeys;
     if (passkeys == null) throw const PasskeyFailed('passkey_unavailable');
     final previous = _state;
@@ -317,6 +334,7 @@ class SignInController extends ChangeNotifier {
   /// system browser. An SDK that cannot be used falls back to the browser unless it signs in
   /// only on the device (Google). An unknown kind always takes the browser.
   Future<void> signInWithProvider(ProviderOption provider) => _run(() async {
+    _via = SignedInWith.other;
     await _refreshIfExpiring();
     final current = _providerNamed(provider.slug) ?? provider;
     final sdk = current.appTokens && current.knownKind != ProviderKind.unknown
@@ -360,6 +378,12 @@ class SignInController extends ChangeNotifier {
       throw const UnexpectedAnswer('browser_redirect');
     }
     final query = callback.queryParameters;
+    // An error comes back with the state too (RFC 6749 §4.1.2.1): one this sign-in did not send
+    // is not its answer.
+    final secrets = _secrets;
+    if (secrets == null || secrets.cleared || query['state'] != secrets.state) {
+      throw const UnexpectedAnswer('state_mismatch');
+    }
     if (query['error'] case final String error) {
       return handleStep(
         Refused(error: error, description: query['error_description'] ?? ''),
@@ -538,7 +562,7 @@ class SignInController extends ChangeNotifier {
         throw const UnexpectedAnswer('id_token_mismatch');
       }
     }
-    await _sink.signedIn(tokens);
+    await _sink.signedIn(tokens, via: _via);
     _end();
     _set(const SignedIn());
   }

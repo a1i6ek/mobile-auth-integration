@@ -2,7 +2,7 @@
 
 The app signs people in on its own screens through the identity server's native sign-in API
 (`/api/v1/native/*`, ADR 0027), and keeps them signed in with the refresh token. The server's
-docs are the reference: *Native sign-in* and *Mobile apps* (`web/docs/src/content/en/`).
+code is the reference: `internal/http/auth/native` and `docs/clients.md`.
 
 **The app never decides which ways in exist.** Every sign-in starts with
 `POST /api/v1/native/start`, and the screens draw only what its answer offers: the flow's
@@ -91,11 +91,12 @@ Every sign-in, token and profile goes through the one identity server:
 | What                              | Endpoint                                                      |
 | --------------------------------- | ------------------------------------------------------------- |
 | What a sign-in offers, each step  | `POST /api/v1/native/start`, then `/api/v1/native/*`          |
+| A code to a number or an address  | `POST /api/v1/native/login/start`: the server reads which     |
 | The code for tokens (PKCE)        | `POST /oauth2/token` (`authorization_code`)                   |
 | Staying signed in                 | `POST /oauth2/token` (`refresh_token`, rotated on every use)  |
 | The profile as the server has it  | `GET /oauth2/userinfo`, with the access token                 |
 | Signing out                       | `POST /oauth2/revoke`: ends the session on the server         |
-| A forgotten password              | `POST /api/v1/account/reset-password`                         |
+| A forgotten password              | `POST /api/v1/auth/reset-password`                            |
 
 ## Changing `config/auth.json`
 

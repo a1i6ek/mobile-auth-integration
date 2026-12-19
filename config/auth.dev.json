@@ -5,8 +5,8 @@
   "scopes": [
     "openid",
     "profile",
-    "email",
     "phone",
+    "email",
     "offline_access",
     "roles"
   ],
