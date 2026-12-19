@@ -240,29 +240,33 @@ class SignInController extends ChangeNotifier {
       });
 
   Future<void> sendEmailCode(String email) => _run(() async {
-    _via = SignedInWith.email;
     draft.email = email.trim();
-    final challenge = await _withRequest(
-      (request) => _api.startEmail(request: request, email: draft.email),
-    );
-    _set(EmailCodeEntry(challenge));
+    await _startCode(draft.email);
   });
 
   Future<void> sendPhoneCode(String phone, PhoneChannel channel) =>
       _run(() async {
-        _via = SignedInWith.phone;
         draft
           ..phone = phone.trim()
           ..channel = channel;
-        final challenge = await _withRequest(
-          (request) => _api.startPhone(
-            request: request,
-            phone: draft.phone,
-            channel: channel,
-          ),
-        );
-        _set(PhoneCodeEntry(challenge));
+        await _startCode(draft.phone, channel: channel);
       });
+
+  /// One start for both (`POST /api/v1/native/login/start`): the server reads what was typed,
+  /// and its reading, not the field it came from, decides which code screen follows.
+  Future<void> _startCode(String identifier, {PhoneChannel? channel}) async {
+    final challenge = await _withRequest(
+      (request) => _api.startCode(
+        request: request,
+        identifier: identifier,
+        channel: channel,
+      ),
+    );
+    _via = challenge.byPhone ? SignedInWith.phone : SignedInWith.email;
+    _set(
+      challenge.byPhone ? PhoneCodeEntry(challenge) : EmailCodeEntry(challenge),
+    );
+  }
 
   /// Another code, by [channel] for a phone (another of the challenge's channels).
   Future<void> resendCode({PhoneChannel? channel}) => _run(() async {

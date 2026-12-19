@@ -12,6 +12,9 @@ the background, and signs out. It does nothing else, so it can be the start of a
     the server allows, which also creates an account for a new number.
   - Email on request (*Use email instead*): an emailed code, which also creates an account for
     a new address, or a password, with *Forgot password?*.
+  - Both codes start at one endpoint, `POST /api/v1/native/login/start`, with what was typed
+    as `identifier`: the server reads an `@` as an address and anything else as a number, and
+    its reading decides which code screen follows.
   - Social providers (`browser_url`): a Custom Tab on Android, `ASWebAuthenticationSession` on
     iOS. The browser comes back to `com.avtotet.store:/oauth2redirect` with the code.
   - **Telegram opens the Telegram app** (`lib/auth/social/telegram_app.dart`), as Telegram's Login

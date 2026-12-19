@@ -153,11 +153,10 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('continue')));
       await tester.pumpAndSettle();
-      expect(
-        h.server.bodies['/api/v1/native/email']?['email'],
-        'a@example.com',
-      );
-      expect(h.server.bodies['/api/v1/native/phone'], isNull);
+      expect(h.server.bodies['/api/v1/native/login/start'], {
+        'identifier': 'a@example.com',
+        'request': 'request-1',
+      });
     });
 
     testWidgets('a number takes the country picked, in E.164', (tester) async {
@@ -171,8 +170,8 @@ void main() {
       expect(find.text('🇰🇬 +996'), findsOneWidget);
       await tester.tap(find.byKey(const Key('continue')));
       await tester.pumpAndSettle();
-      expect(h.server.bodies['/api/v1/native/phone'], {
-        'phone': '+996555123456',
+      expect(h.server.bodies['/api/v1/native/login/start'], {
+        'identifier': '+996555123456',
         'channel': 'telegram',
         'request': 'request-1',
       });
@@ -191,7 +190,10 @@ void main() {
       expect(find.byKey(const Key('country')), findsNothing);
       await tester.tap(find.byKey(const Key('continue')));
       await tester.pumpAndSettle();
-      expect(h.server.bodies['/api/v1/native/phone']?['phone'], '+77000000000');
+      expect(
+        h.server.bodies['/api/v1/native/login/start']?['identifier'],
+        '+77000000000',
+      );
     });
 
     testWidgets('the picker changes the country code', (tester) async {
@@ -207,7 +209,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('continue')));
       await tester.pumpAndSettle();
-      expect(h.server.bodies['/api/v1/native/phone']?['phone'], '+7555');
+      expect(
+        h.server.bodies['/api/v1/native/login/start']?['identifier'],
+        '+7555',
+      );
     });
 
     testWidgets('what is not a number, or not an address, is said so', (
@@ -227,8 +232,7 @@ void main() {
       await tester.tap(find.byKey(const Key('continue')));
       await tester.pumpAndSettle();
       expect(find.text('Enter an email address'), findsOneWidget);
-      expect(h.server.bodies['/api/v1/native/email'], isNull);
-      expect(h.server.bodies['/api/v1/native/phone'], isNull);
+      expect(h.server.bodies['/api/v1/native/login/start'], isNull);
     });
 
     testWidgets('a flow with numbers alone asks for a number', (tester) async {

@@ -99,6 +99,28 @@ class FakeIdServer {
   JsonObject _proved() =>
       afterProof.isEmpty ? authorized() : afterProof.removeAt(0)();
 
+  static JsonObject emailChallenge() => {
+    'code': {
+      'handle': 'email-handle',
+      'email': 'a***@example.com',
+      'expires_at': '2030-01-01T00:10:00Z',
+      'resend_after': 60,
+      'attempts_left': 5,
+    },
+  };
+
+  static JsonObject phoneChallenge(Object? channel) => {
+    'phone': {
+      'handle': 'phone-handle',
+      'phone': '+996 *** *** 789',
+      'channel': channel,
+      'channels': ['telegram', 'whatsapp'],
+      'expires_at': '2030-01-01T00:10:00Z',
+      'resend_after': 60,
+      'attempts_left': 5,
+    },
+  };
+
   Future<http.Response> _handle(http.Request request) async {
     final path = request.url.path;
     calls.add(path);
@@ -111,7 +133,7 @@ class FakeIdServer {
     bodies[path] = body;
     final native = path.replaceFirst('/api/v1/native', '');
 
-    if (path == '/api/v1/account/reset-password') {
+    if (path == '/api/v1/auth/reset-password') {
       return body['token'] == 'reset-1'
           ? _json(200, {'status': 'reset'})
           : _problem(410, 'reset_invalid');
@@ -148,28 +170,20 @@ class FakeIdServer {
         return _json(200, _proved());
       case '/forgot-password':
         return _json(202, {'status': 'sent'});
-      case '/email' || '/email/resend':
+      case '/login/start':
+        // The server's reading: an `@` is an address, anything else a number.
+        final identifier = body['identifier'] as String;
+        if (identifier.contains('@')) {
+          return _json(200, {'kind': 'email', ...emailChallenge()});
+        }
         return _json(200, {
-          'code': {
-            'handle': 'email-handle',
-            'email': 'a***@example.com',
-            'expires_at': '2030-01-01T00:10:00Z',
-            'resend_after': 60,
-            'attempts_left': 5,
-          },
+          'kind': 'phone',
+          ...phoneChallenge(body['channel']),
         });
-      case '/phone' || '/phone/resend':
-        return _json(200, {
-          'phone': {
-            'handle': 'phone-handle',
-            'phone': '+996 *** *** 789',
-            'channel': body['channel'],
-            'channels': ['telegram', 'whatsapp'],
-            'expires_at': '2030-01-01T00:10:00Z',
-            'resend_after': 60,
-            'attempts_left': 5,
-          },
-        });
+      case '/email/resend':
+        return _json(200, emailChallenge());
+      case '/phone/resend':
+        return _json(200, phoneChallenge(body['channel']));
       case '/email/code' || '/phone/code':
         if (expireRequests > 0) {
           expireRequests--;

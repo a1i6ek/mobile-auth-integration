@@ -148,7 +148,7 @@ void main() {
       final h = await started(Harness());
       await h.controller.continueWithEmail(' ada@example.com ');
       expect(
-        h.server.bodies['/api/v1/native/email']?['email'],
+        h.server.bodies['/api/v1/native/login/start']?['identifier'],
         'ada@example.com',
       );
       final entry = h.controller.state as EmailCodeEntry;
@@ -574,7 +574,7 @@ void main() {
         ]);
         expect(h.controller.state, isA<PasswordChange>());
         await h.controller.changePassword('a brand new password');
-        expect(h.server.bodies['/api/v1/account/reset-password'], {
+        expect(h.server.bodies['/api/v1/auth/reset-password'], {
           'token': 'reset-1',
           'password': 'a brand new password',
         });
@@ -654,7 +654,10 @@ void main() {
       now = now.add(const Duration(minutes: 2));
       await h.controller.continueWithEmail('ada@example.com');
       expect(h.server.startsCount, 2);
-      expect(h.server.bodies['/api/v1/native/email']?['request'], 'request-2');
+      expect(
+        h.server.bodies['/api/v1/native/login/start']?['request'],
+        'request-2',
+      );
     });
 
     test(

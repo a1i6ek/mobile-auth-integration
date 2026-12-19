@@ -91,11 +91,12 @@ Every sign-in, token and profile goes through the one identity server:
 | What                              | Endpoint                                                      |
 | --------------------------------- | ------------------------------------------------------------- |
 | What a sign-in offers, each step  | `POST /api/v1/native/start`, then `/api/v1/native/*`          |
+| A code to a number or an address  | `POST /api/v1/native/login/start`: the server reads which     |
 | The code for tokens (PKCE)        | `POST /oauth2/token` (`authorization_code`)                   |
 | Staying signed in                 | `POST /oauth2/token` (`refresh_token`, rotated on every use)  |
 | The profile as the server has it  | `GET /oauth2/userinfo`, with the access token                 |
 | Signing out                       | `POST /oauth2/revoke`: ends the session on the server         |
-| A forgotten password              | `POST /api/v1/account/reset-password`                         |
+| A forgotten password              | `POST /api/v1/auth/reset-password`                            |
 
 ## Changing `config/auth.json`
 
