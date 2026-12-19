@@ -1,7 +1,7 @@
 # Avtotet mobile sign-in (Flutter)
 
 The app signs people in on its own screens, through the identity server's **native sign-in API**
-(`/api/v1/native`, docs: *Native sign-in* and *Mobile apps*). It keeps them signed in, renews in
+(`/api/v1/native`, the identity server's ADR 0027). It keeps them signed in, renews in
 the background, and signs out. It does nothing else, so it can be the start of any app.
 
 ## What it does

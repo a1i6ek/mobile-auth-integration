@@ -2,7 +2,7 @@
 
 The app signs people in on its own screens through the identity server's native sign-in API
 (`/api/v1/native/*`, ADR 0027), and keeps them signed in with the refresh token. The server's
-docs are the reference: *Native sign-in* and *Mobile apps* (`web/docs/src/content/en/`).
+code is the reference: `internal/http/auth/native` and `docs/clients.md`.
 
 **The app never decides which ways in exist.** Every sign-in starts with
 `POST /api/v1/native/start`, and the screens draw only what its answer offers: the flow's
